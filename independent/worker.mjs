@@ -26,12 +26,91 @@ async function engine(path){
  }
  return json({error:'识别组件下载失败，请稍后重试'},503)
 }
+
+async function acceptSchedule(req,DB,q,now){
+ const supplied=(req.headers.get('Authorization')||'').match(/^Bearer ([0-9a-f]{64})$/)?.[1]
+ check(supplied,'设备验证失败',401)
+ const device=await q('SELECT * FROM excel_device WHERE id=1 AND credential=? AND enabled=1',await digest(supplied)).first()
+ check(device,'请核对同步设备',403)
+ const input=await req.text()
+ check(input.length<300000,'课表过大')
+ const hash=await digest(input)
+ if(hash===device.payload_hash){
+   await q('UPDATE excel_device SET last_seen=? WHERE id=1',now).run()
+   return json({ok:true,unchanged:true})
+ }
+ const {mode,since,items,issues}=JSON.parse(input)
+ check(mode==='both'&&since==='2026-12-21'&&Array.isArray(items)&&items.length&&items.length<=1200&&issues?.length===0,'同步范围或格式异常')
+ const prev=JSON.parse(device.report)
+ const occupied=new Set(), pending=[], lessons=[], conflicts=[]
+ const timeOK=x=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x)
+ for(const x of items){
+   const {date,key,start,end,name,flag,source}=x
+   check(typeof name==='string'&&name.trim()===name&&name.length>0&&name.length<=80&&/^\d{4}-\d\d-\d\d$/.test(date)&&date>=since&&new Date(date).toISOString().slice(0,10)===date&&key.slice(0,11)===date+'-'&&/^\d{4}-\d\d-\d\d-[D-I]$/.test(key)&&!occupied.has(key)&&timeOK(start)&&timeOK(end)&&start<end&&['','请假','试听','补课','待确认'].includes(flag)&&/^(总课表|本周课表)![B-I]\d{1,5}$/.test(source),'课表内容异常')
+   occupied.add(key)
+   if(flag==='待确认'){pending.push({date,start,end,name,source});continue}
+   const fp='excel:'+key+':'+name
+   const data={date,start,end,status:flag==='请假'?'已取消':'已安排',note:flag||'',source,excelRev:1}
+   lessons.push({fp,name,title:flag||'课堂教学',data,source})
+ }
+ check(lessons.length>0,'课表为空，已保留原有课时')
+ const all=(await q("SELECT id,kind,title,data,parent,rev,archived,fingerprint FROM records WHERE kind IN ('学生','课时')").all()).results
+ const names=new Map(),synced=new Map(),manual=[]
+ for(const r of all){
+   if(r.kind==='学生'){
+     if(!names.has(r.title))names.set(r.title,[])
+     names.get(r.title).push(r)
+   }else{
+     r.d=JSON.parse(r.data)
+     if(r.fingerprint?.startsWith('excel:'))synced.set(r.fingerprint,r)
+     else if(!r.archived&&r.d.status!=='已取消')manual.push(r)
+   }
+ }
+ const current=new Set(lessons.map(e=>e.fp))
+ const removing=[],create=[],update=[],newNames=new Set()
+ for(const [fp,r] of synced){
+   if(current.has(fp)||r.archived||r.d.date<since)continue
+   if(r.d.excelRev!==r.rev||r.d.status==='已完成'){
+     conflicts.push(r.d.date+' · 网站已修改，保留原课时');continue
+   }
+   removing.push({id:r.id,rev:r.rev})
+ }
+ check(removing.length<=Math.max(12,Math.ceil((prev.count||0)*0.4)),'一次撤下过多课时，已暂停本次更新')
+ for(const e of lessons){
+   const students=names.get(e.name)||[],r=synced.get(e.fp)
+   if(students.length>1||students[0]?.archived){conflicts.push(e.source+' · 档案重复或已归档');continue}
+   if(r&&(r.d.excelRev!==r.rev||r.d.status==='已完成')){
+     conflicts.push(e.source+' · 保留网站手工修改');continue
+   }
+   const s=students[0]
+   if(s&&manual.some(a=>a.parent===s.id&&a.d.date===e.data.date&&a.d.start<e.data.end&&e.data.start<a.d.end)){
+     conflicts.push(e.source+' · 保留手工排课');continue
+   }
+   if(!s)newNames.add(e.name)
+   if(!r)create.push(e)
+   else if(r.archived||r.title!==e.title||Object.entries(e.data).some(([k,v])=>k!=='excelRev'&&v!==r.d[k])){
+     e.data.excelRev=r.rev+1
+     update.push({...e,id:r.id,rev:r.rev})
+   }
+ }
+ const report={time:now,count:lessons.length,pending,conflicts,created:create.length,changed:update.length,archived:removing.length,students:newNames.size,since}
+ const batch=[]
+ if(newNames.size)batch.push(q("INSERT INTO records(kind,title,data) SELECT '学生',value,? FROM json_each(?) WHERE NOT EXISTS(SELECT 1 FROM records WHERE kind='学生' AND title=value)",JSON.stringify({note:'由 Excel 课表创建'}),JSON.stringify([...newNames])))
+ if(removing.length)batch.push(q("UPDATE records SET archived=1,data=json_set(data,'$.excelRev',rev+1),rev=rev+1 WHERE (id,rev) IN (SELECT json_extract(value,'$.id'),json_extract(value,'$.rev') FROM json_each(?))",JSON.stringify(removing)))
+ if(update.length)batch.push(q("UPDATE records SET title=json_extract(j.value,'$.title'),data=json_extract(j.value,'$.data'),archived=0,rev=rev+1 FROM json_each(?) AS j WHERE records.id=json_extract(j.value,'$.id') AND records.rev=json_extract(j.value,'$.rev')",JSON.stringify(update)))
+ if(create.length)batch.push(q("INSERT INTO records(kind,title,parent,data,fingerprint) SELECT '课时',json_extract(j.value,'$.title'),s.id,json_extract(j.value,'$.data'),json_extract(j.value,'$.fp') FROM json_each(?) j JOIN records s ON s.kind='学生' AND s.archived=0 AND s.title=json_extract(j.value,'$.name')",JSON.stringify(create)))
+ batch.push(q('UPDATE excel_device SET last_seen=?,payload_hash=?,report=? WHERE id=1',now,hash,JSON.stringify(report)))
+ await DB.batch(batch)
+ return json({ok:true,created:report.created,changed:report.changed,archived:report.archived,students:report.students,pending:pending.length,conflicts:conflicts.length})
+}
+
 export default {async fetch(req,{DB,AI,WECHAT_APP_SECRET}){
  try{
   const url=new URL(req.url), path=url.pathname
   if(url.protocol!=='https:')return Response.redirect('https://'+url.host+path,301)
   const q=(sql,...args)=>DB.prepare(sql).bind(...args)
   const post=req.method==='POST'
+  if(post&&path==='/schedule-feed')return await acceptSchedule(req,DB,q,Math.floor(Date.now()/1000))
   if(!post&&path.startsWith('/engine/'))return await engine(path)
   if(post&&!path.startsWith('/api/v2/mini/'))check(req.headers.get('Origin')===url.origin&&req.headers.get('Content-Type')==='application/json','请求来源无效',403)
   else check(post||req.method==='GET','方法不可用',405)
@@ -102,7 +181,7 @@ export default {async fetch(req,{DB,AI,WECHAT_APP_SECRET}){
     return json({error:'当前仅支持文字作业与已发布的成长记录'},404)
   }
 
-  if(path==='/state')return json({version:'2.2',helper:session?.mode||null,signed:!!session,setup:!(await q('SELECT hash FROM auth WHERE id=1').first()).hash})
+  if(path==='/state')return json({version:'2.3',helper:session?.mode||null,signed:!!session,setup:!(await q('SELECT hash FROM auth WHERE id=1').first()).hash})
   if(post&&path==='/login'){
     const {password,code,login}=await body()
     check(typeof password==='string'&&password.length>=12&&password.length<=128,'密码长度应为 12–128 位')
@@ -137,6 +216,10 @@ export default {async fetch(req,{DB,AI,WECHAT_APP_SECRET}){
     check(post&&path==='/save'&&session.mode==='entry','当前助教没有此权限',403)
     const b=await req.clone().json()
     check(b.kind==='题库'&&!b.id&&!b.parent&&!b.upload&&!b.data.paper&&!b.data.items,'仅可新增题目',403)
+  }
+  if(!post&&path==='/schedule-status'){
+    const dev=await q('SELECT last_seen,report FROM excel_device WHERE id=1').first()
+    return json({...JSON.parse(dev?.report||'{}'),lastSeen:dev?.last_seen||0})
   }
   if(path==='/helpers'){
     if(post){
