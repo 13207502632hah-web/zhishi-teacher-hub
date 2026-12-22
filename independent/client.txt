@@ -26,9 +26,10 @@ function stats(){
  return '<div class="line titlebar"><h1 class="grow">学情与课时</h1>'+picker()+'<input id="month" type="month" aria-label="统计月份" value="'+month+'">'+(student?btn('report','生成月度反馈',student,'action'):'')+btn('csv','导出本月明细')+'</div><div class="tiles">'+tile('课时','已完成课时',hours.toFixed(1)+' 小时')+tile('作业','已交或订正',w.filter(r=>['已订正','已提交'].includes(r.data.status)).length+' / '+w.length)+tile('成绩','平均得分率',g.length?(g.reduce((s,r)=>s+rate(r),0)/g.length).toFixed(1)+'%':'—')+tile('反馈','课堂反馈',a.filter(r=>r.kind==='反馈').length)+'</div><div class="split"><div class="panel"><h2>成绩记录 · 按考试日期</h2>'+(g.map(r=>'<div class="item">'+esc(r.data.date+' · '+nameOf(r)+' · '+r.title)+'<b>　'+esc(r.data.score)+' / '+esc(r.data.total)+'</b><meter max="100" value="'+rate(r)+'"></meter><small>'+esc(r.data.note)+'</small></div>').join('')||'暂无成绩')+'</div><div class="panel"><h2>待复习错题 · '+mistakes.length+'</h2>'+mistakes.map(r=>item(r,false)).join('')+'<h2>课时核对</h2><p>已完成 '+l.length+' 节，课费合计 ¥ '+money.toFixed(2)+'。</p><small>仅合计已完成课时的单节费用，未填按 0 计算。作业按截止日期统计。</small>'+l.map(r=>item(r,false)).join('')+'</div></div>'
 }
 function settings(){
- return '<h1>设置与数据</h1><section class="split"><div class="panel"><h2>账号安全</h2><p>修改教师密码后，所有设备都需重新登录。</p>'+btn('password','修改密码')+'</div><div class="panel"><h2>数据导出</h2><p>包含归档及学生个人记录，请妥善保管。原卷附件请另行下载。</p>'+btn('json','导出记录 JSON')+'</div></section>'
+ return '<h1>设置与数据</h1><div class="line toolbar">'+btn('helpers','助教管理')+btn('wxadmin','微信学习端')+'</div><section class="split"><div class="panel"><h2>账号安全</h2><p>修改教师密码后，所有设备都需重新登录。</p>'+btn('password','修改密码')+'</div><div class="panel"><h2>数据导出</h2><p>包含归档及学生个人记录，请妥善保管。原卷附件请另行下载。</p>'+btn('json','导出记录 JSON')+'</div></section>'
 }
 function nav(){
+ if(helper)return '<header><nav><b>知师研室</b>助教 · '+(helper==='read'?'只读题库':'新增题目')+btn('logout','退出','','push')+'</nav></header>'
  const group=kind==='收款'?'结算':teaching.includes(kind)?'学生':prep.includes(kind)?'备课':kind
  return '<header><nav><b class="brand">知师研室</b>'+[['首页','今日'],['备课','备课'],['课表','课表'],['试卷','试卷库'],['题库','题库组卷'],['学生','教学记录'],['统计','学情'],['结算','结算'],['设置','设置']].map(([k,v])=>btn('tab',v,k,group===k?'on':'')).join('')+btn('logout','退出','','push')+'</nav></header>'
 }
@@ -39,6 +40,7 @@ function changePage(k){
  render()
 }
 function render(){
+ if(helper)kind='题库'
  if(!types.includes(kind)){
  $('app').innerHTML=nav()+'<main>'+({'首页':home,'课表':calendar,'统计':stats,'结算':finance,'设置':settings}[kind]||home)()+'</main>'
  if($('student'))$('student').onchange=e=>{student=+e.target.value;render()}
@@ -51,7 +53,7 @@ function render(){
  if(prep.includes(kind))bar.insertAdjacentHTML('beforebegin','<div class="tabs">'+prep.map(k=>btn('tab',k,k,k===kind?'on':'')).join('')+'</div>')
  const statuses=[...new Set(rows.filter(x=>x.kind===kind).map(x=>x.data.status||x.data.type||x.data.exam).filter(Boolean))]
  if(statuses.length){bar.insertAdjacentHTML('beforeend','<select id="status" aria-label="类型或状态">'+opts([['','全部类型及状态'],...statuses.map(v=>[v,v])],filterStatus)+'</select>');$('status').onchange=e=>{filterStatus=e.target.value;list()}}
- if(kind==='题库'||kind==='试卷')bar.insertAdjacentHTML('afterend','<div class="line toolbar">'+(kind==='题库'?btn('import','Word / 文本导题')+btn('basket','查看已选')+btn('clear','清空已选'):btn('tab','从题库组卷','题库'))+'</div>')
+ if(kind==='题库'||kind==='试卷')bar.insertAdjacentHTML('afterend','<div class="line toolbar">'+btn('ocr','扫描识别')+(kind==='题库'?btn('import','Word / 文本导题')+btn('basket','查看已选')+btn('clear','清空已选'):btn('tab','从题库组卷','题库'))+'</div>')
  $('query').value=search
  if($('grade'))$('grade').value=grade
  list()
@@ -98,12 +100,12 @@ async function load(){
  render()
 }
 async function init(){
- const s=await api('state')
+ const s=await api('state');helper=s.helper
  if(s.signed)return load()
- $('app').innerHTML='<form class="login" id="login"><p class="accent">道法教学工作台</p><h1>知师研室</h1><p class="muted">'+(s.setup?'首次使用 · 设置教师密码':'教师登录')+'</p>'+(s.setup?'<label>一次性初始化码<input required id="code" autocomplete="off"></label>':'')+'<label>'+(s.setup?'新密码（至少 12 位）':'教师密码')+'<input type="password" id="pass" minlength="12" maxlength="128" required autocomplete="'+(s.setup?'new':'current')+'-password"></label>'+(s.setup?'<label>确认密码<input id="confirm" type="password" required autocomplete="new-password"></label>':'')+'<div id="loginErr" class="err"></div><button class="primary">'+(s.setup?'设置密码并进入':'进入工作台')+'</button></form>'
+ $('app').innerHTML='<form class="login" id="login"><p class="accent">道法教学工作台</p><h1>知师研室</h1><p class="muted">'+(s.setup?'首次使用 · 设置教师密码':'教师或助教登录')+'</p>'+(s.setup?'<label>一次性初始化码<input required id="code" autocomplete="off"></label>':'')+(s.setup?'':'<label>助教账号（主教师留空）<input id="helperName" autocomplete="username"></label>')+'<label>'+(s.setup?'新密码（至少 12 位）':'教师密码')+'<input type="password" id="pass" minlength="12" maxlength="128" required autocomplete="'+(s.setup?'new':'current')+'-password"></label>'+(s.setup?'<label>确认密码<input id="confirm" type="password" required autocomplete="new-password"></label>':'')+'<div id="loginErr" class="err"></div><button class="primary">'+(s.setup?'设置密码并进入':'进入工作台')+'</button></form>'
  $('login').onsubmit=e=>{e.preventDefault();run(async()=>{
    if(s.setup&&$('pass').value!==$('confirm').value)throw Error('两次密码不一致')
-   await api('login',{code:$('code')?.value,password:$('pass').value});await load()
+   const auth=await api('login',{login:$('helperName')?.value.trim(),code:$('code')?.value,password:$('pass').value});helper=auth.helper;await load()
  })}
 }
 function renderRecords(){
@@ -136,9 +138,13 @@ function list(){
  $('cards').innerHTML=found.slice(0,limit).map(r=>{
  const d=r.data,i=r.id
  const tags=[byId(d.paper)?.title,byId(r.parent)?.title,d.grade,d.year,d.region,d.exam,d.type,d.topic,d.date,d.start&&d.start+'–'+d.end,d.status,d.score&&d.score+' / '+d.total,d.items?.length&&d.items.length+' 题',d.file].filter(Boolean).map(v=>'<span class="tag">'+esc(v)+'</span>').join(' ')
- return '<section class="card"><div class="line">'+(kind==='题库'&&!arch?'<input aria-label="选择题目" type="checkbox" data-id="'+i+'" '+(selection.has(i)?'checked':'')+'>':'')+'<h3 class="grow">'+esc(r.title)+'</h3>'+btn('edit','编辑',i)+btn('archive',arch?'恢复':'归档',i)+'</div><div class="line">'+tags+
- (d.file?'<a href="/file?id='+i+'">下载原卷</a>':'')+(d.items?.length?btn('print','预览与打印',i):'')+(kind==='学生'?btn('student','查看课时',i):'')+(!arch?extra(r):'')+(kind==='反馈'?btn('copy','复制反馈',i):'')+'</div><details><summary>查看详情</summary><pre>'+esc(desc(r))+'</pre></details></section>'
+ return '<section class="card"><div class="line">'+(kind==='题库'&&!arch?'<input aria-label="选择题目" type="checkbox" data-id="'+i+'" '+(selection.has(i)?'checked':'')+'>':'')+'<h3 class="grow">'+esc(r.title)+'</h3>'+(!arch&&['作业','反馈','课时','成绩'].includes(kind)?btn('wxshare','微信发布',i):'')+btn('edit','编辑',i)+btn('archive',arch?'恢复':'归档',i)+'</div><div class="line">'+tags+
+ (d.file?btn('downloadChecked','下载原卷',i):'')+(d.items?.length?btn('print','预览与打印',i):'')+(kind==='学生'?btn('student','查看课时',i):'')+(!arch?extra(r):'')+(kind==='反馈'?btn('copy','复制反馈',i):'')+'</div><details><summary>查看详情</summary><pre>'+esc(desc(r))+'</pre></details></section>'
  }).join('')||'<div class="empty"><h2>'+(arch?'暂无归档':q||rows.some(r=>r.kind===kind&&!r.archived)?'没有符合条件的记录':'还没有'+(kind==='题库'?'题目':kind))+'</h2><span class="muted">'+(arch?'归档后可在这里恢复。':kind==='试卷'?'上传原卷，或在题库中选择题目生成试卷。':'使用右上角按钮开始记录。')+'</span></div>'
+ if(helper){
+ for(const b of document.querySelectorAll('[data-act=edit],[data-act=archive],[data-act=wrong],[data-act=build],[data-act=basket],[data-act=clear],#cards input[type=checkbox]'))b.hidden=true
+ if(helper==='read')for(const b of document.querySelectorAll('[data-act=add],[data-act=import],[data-act=ocr]'))b.hidden=true
+ }
  if(found.length>limit)$('cards').insertAdjacentHTML('beforeend',btn('more','加载更多'))
 }
 function edit(r,items,target,initial={}){
@@ -148,12 +154,12 @@ function edit(r,items,target,initial={}){
  const field=(key,label,t,v='')=>'<label class="'+(t==='*'?'wide':'')+'">'+label+(t==='*'?'<textarea name="'+key+'" maxlength="'+(key==='title'?5000:3000)+'" '+(key==='title'?'required':'')+'>'+esc(v)+'</textarea>':t?.includes('/')?'<select name="'+key+'">'+opts(t.split('/').map(a=>[a,a]),v)+'</select>':'<input name="'+key+'" maxlength="180" type="'+(t||'text')+'" '+(key==='title'||['time','date','number'].includes(t)?'required':'')+(t==='number'?' min="0" step="0.01"':'')+' value="'+esc(v)+'">')+'</label>'
  $('dlg').innerHTML='<form id="edit"><h2>'+(r?'编辑':items?'生成':'新增')+k+'</h2>'+
  (teaching.indexOf(k)>0?'<label>学生<select name="parent" required>'+opts([['','选择学生'],...rows.filter(a=>a.kind==='学生'&&(!a.archived||a.id===r?.parent)).map(a=>[a.id,a.title])],r?.parent||initial.parent||student)+'</select></label>':'')+
- (k==='试卷'&&!items&&!r?'<label>原卷 · PDF、Word、JPG、PNG，最大 8 MB<input type="file" id="upload" required accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"></label>':'')+
+ (k==='试卷'&&!items&&!r?'<label>原卷 · PDF、Word、JPG、PNG，最大 32 MB<input type="file" id="upload" required accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"></label>':'')+
  field('title',k==='学生'?'姓名':k==='题库'?'题干':'标题',k==='题库'?'*':'',r?.title||initial.title||'')+
  (['作业','成绩'].includes(k)?'<label>关联试卷<select name="paper">'+opts([['','未关联'],...rows.filter(a=>a.kind==='试卷'&&(!a.archived||a.id===+d.paper)).map(a=>[a.id,a.title])],d.paper||'')+'</select></label>':'')+
  '<div class="twocol">'+specs(k).map(([key,l,t])=>field(key,l,t,d[key]??(t==='date'?today():key==='total'?100:key==='points'?2:''))).join('')+'</div>'+
  (items?'<p>按勾选顺序排列，共 '+items.length+' 题。打印时使用题库最新内容。</p>':'')+
- '<p id="err" class="err"></p><div class="line sticky">'+btn('cancel','取消')+'<button class="primary push">保存</button></div></form>'
+ '<p id="err" class="err"></p><div class="line sticky">'+btn('cancel','取消')+(k==='反馈'?btn('polish','AI 润色'):'')+'<button class="primary push">保存</button></div></form>'
  $('dlg').showModal()
  if($('upload'))$('upload').onchange=e=>{const f=e.target.files[0];if(f&&!$('edit').elements.title.value)$('edit').elements.title.value=f.name.replace(/\.[^.]+$/,'')}
  $('edit').onsubmit=e=>{
@@ -168,11 +174,12 @@ function edit(r,items,target,initial={}){
  const f=$('upload')?.files[0]
  let upload
  if(f){
- if(!f.size||f.size>8388608)throw Error('请选择不超过 8 MB 的非空文件')
+ if(!f.size||f.size>33554432)throw Error('请选择不超过 32 MB 的非空文件')
  data.file=f.name
- upload=await new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=no;reader.readAsDataURL(f)})
+ if(f.size<=8388608)upload=await new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=no;reader.readAsDataURL(f)})
  }
- await api('save',{kind:k,id:r?.id,rev:r?.rev,title,parent:+parent||null,data,upload})
+ if(f&&f.size>8388608)await largeFile(f,title,data)
+ else await api('save',{kind:k,id:r?.id,rev:r?.rev,title,parent:+parent||null,data,upload})
  $('dlg').close();kind=k;arch=0;if(parent)student=+parent;else student=0
  if(items)selection.clear()
  if(previous==='结算'){kind='结算';if(data.period)month=data.period}
@@ -213,7 +220,7 @@ document.addEventListener('click',e=>run(async()=>{
 function extra(r){
  const b=(a,t)=>btn(a,t,r.id,'action')
  switch(r.kind){
- case '试卷':return (r.data.file&&/\.(png|jpe?g|pdf)$/i.test(r.data.file)?b('view','预览'):'')+(r.data.file&&/\.docx$/i.test(r.data.file)?b('split','拆题'):'')+b('batchAssign','批量布置')+b('assign','布置作业')+b('score','录入成绩')
+ case '试卷':return (r.data.file&&/\.(png|jpe?g|pdf)$/i.test(r.data.file)?b('view','预览')+b('ocr','识别'):'')+(r.data.file&&/\.docx$/i.test(r.data.file)?b('split','拆题'):'')+b('batchAssign','批量布置')+b('assign','布置作业')+b('score','录入成绩')
  case '课时':return r.data.status==='已取消'?'':(r.data.status!=='已完成'?b('done','完成课时'):'')+b('feedback','写反馈')+b('assign','留作业')
  case '作业':return (byId(r.data.paper)?.data.items?.length?b('mark',active('成绩').some(a=>a.data.assignment===r.id)?'复核批改':'批改'):'')+(r.data.status==='待完成'?b('done','已提交'):r.data.status==='已提交'?b('done','已订正'):'')+b('score','录入成绩')
  case '学生':return b('report','月度反馈')+b('studentStats','学情')+b('lesson','排课')
@@ -280,6 +287,12 @@ async function more(act,id,r){
     $('dlg').close();student=r.parent;changePage('错题')
   });break
  }
+ case 'helpers':await helpers();break
+ case 'wxadmin':await wxAdmin();break
+ case 'wxshare':await shareMini(r);break
+ case 'ocr':await scan(r);break
+ case 'polish':polish();break
+ case 'downloadChecked':download(r.data.file,await attachment(r),'application/octet-stream');break
  case 'more':limit+=40;list();break
  case 'day':day=id;render();break
  case 'key':$('sheet').innerHTML='<div class="noprint line">'+btn('back','返回')+btn('print','学生版',id)+btn('paper','打印 / 存为 PDF')+'</div><h2>'+esc(r.title)+' · 参考答案</h2>'+r.data.items.map((qid,i)=>'<article><b>'+(i+1)+'. </b>'+esc(byId(qid).data.answer||'未填写')+'</article>').join('');break
@@ -443,7 +456,7 @@ function report(id){
  const lines=['【'+byId(id).title+' · '+month+' 学习反馈】','上课时间：本月完成 '+lessons.length+' 节，共 '+total+' 分钟。','主要内容：'+summarize(lessons.map(x=>x.title)),'薄弱点与解决办法：'+summarize(feedback.map(x=>x.data.weak)),'作业情况：'+(work.length?'本月应交 '+work.length+' 份，已提交或订正 '+work.filter(x=>['已提交','已订正'].includes(x.data.status)).length+' 份。':'暂未记录')]
  if(g.length)lines.push('成绩记录：'+g.map(x=>x.title+' '+x.data.score+'/'+x.data.total).join('，'))
  if(wrong.length)lines.push('后续复习：'+summarize(wrong.map(x=>x.data.topic||x.title)))
- modal('阶段反馈 · '+month,'<p class="muted">按本月已有记录整理，可直接编辑。仅复制，不自动发送。</p><textarea name="report" rows="14">'+esc(lines.join('\n'))+'</textarea>','复制反馈',async f=>{await navigator.clipboard.writeText(f.get('report'));$('dlg').close();note('已复制月度反馈')})
+ modal('阶段反馈 · '+month,btn('polish','AI 润色')+'<p class="muted">按本月已有记录整理，可直接编辑。仅复制，不自动发送。</p><textarea name="report" rows="14">'+esc(lines.join('\n'))+'</textarea>','复制反馈',async f=>{await navigator.clipboard.writeText(f.get('report'));$('dlg').close();note('已复制月度反馈')})
 }
 function batchAssign(paper){
  const members=active('学生')
@@ -499,6 +512,131 @@ function mark(r){
  }
  function update(){const result=calc(new FormData($('actionForm')));$('gradePreview').textContent='已评得分 '+yuan(result.sum)+' / '+yuan(max)+'　'+(result.complete?result.detail:'待评完')}
  $('actionForm').oninput=update;update()
+ const form=$('actionForm')
+ $('gradePreview').insertAdjacentHTML('afterend','<label>作答文本（仅用于 AI 建议，不随成绩保存）<textarea id="responseAI"></textarea></label>'+btn('gradeAI','AI 批改建议'))
+ form.querySelector('[data-act=gradeAI]').onclick=()=>run(async()=>{
+  const attempt=$('responseAI').value.trim()
+  if(!attempt)throw Error('请先填入作答文本')
+  aiPanel('mark',qs.map((q,i)=>(i+1)+'. '+q.title+' '+(q.data.options||'')+' 参考答案：'+(q.data.answer||'无')+' 分值：'+q.data.points).join('\n')+'\n作答：'+attempt,(v,f)=>{f.elements.remark.value=v.slice(0,1200)})
+ })
+}
+
+
+let helper=null
+async function helpers(){
+ const people=await api('helpers')
+ modal('助教管理','<p>只读可查看题库含答案，录题可新增题目。助教不能编辑原题、查看试卷或学生、收款和反馈。</p>'+
+ people.map((x,i)=>'<div class="item line"><b class="grow">'+esc(x.login)+'</b>'+(x.enabled?x.mode==='read'?'只读':'录题':'已停用')+(x.enabled?btn('disable','停用',i):'')+'</div>').join('')+
+ '<label>助教账号<input name="login" required pattern="[A-Za-z0-9_@.+\\-]{3,72}" autocomplete="off"></label><label>初始密码<input type="password" name="password" minlength="12" required autocomplete="new-password"></label><label>权限<select name="mode"><option value="read">只读题库</option><option value="entry">允许新增题目</option></select></label>','保存账号',async f=>{
+ const data=Object.fromEntries(f)
+ if(people.some(x=>x.login===data.login)&&!confirm('重置该助教密码和权限，并注销其旧会话？'))return
+ await api('helpers',data);await helpers()
+ })
+ for(const b of $('dlg').querySelectorAll('[data-act=disable]'))b.onclick=()=>run(async()=>{if(confirm('停用并立即注销该助教？')){await api('helpers',{login:people[b.dataset.id].login,disable:true});await helpers()}})
+}
+async function wxAdmin(){
+ const {members,posts,shared,ready}=await api('mini-admin')
+ const links=members.map((m,i)=>{
+ const d=JSON.parse(m.request)
+ return '<div class="item"><b>'+esc([d.studentName,d.classOrGrade,d.applicantName,d.relationship||d.role].join(' · '))+'</b><div class="line">'+(m.enabled?'已关联 '+esc(byId(m.student)?.title):'<select id="student'+i+'">'+opts([['','选择核实后的学生'],...active('学生').map(x=>[x.id,x.title+' · '+(x.data.group||'')])])+'</select>'+btn('approve','批准',i))+btn('revoke',m.enabled?'解绑':'拒绝',i)+'</div></div>'
+ }).join('')
+ modal('微信学习端','<p>'+(ready?'微信密钥已配置':'暂未配置 WECHAT_APP_SECRET，微信登录关闭。')+'</p><h3>绑定申请与授权</h3>'+(links||'暂无绑定')+'<h3>已发布记录</h3>'+shared.filter(x=>byId(x.record)?.rev===x.rev).map(x=>'<div class="item line">'+esc(nameOf(byId(x.record))+' · '+byId(x.record).title)+btn('withdraw','撤回',x.record)+'</div>').join('')+'<h3>最近文字提交</h3>'+posts.map(p=>'<div class="item">'+esc(byId(p.assignment)?.title)+' · '+esc(nameOf(byId(p.assignment)))+'<pre>'+esc(p.answer)+'</pre></div>').join(''))
+ for(const b of $('dlg').querySelectorAll('[data-act=approve],[data-act=revoke],[data-act=withdraw]'))b.onclick=()=>run(async()=>{
+ const i=b.dataset.id,x=members[i],act=b.dataset.act
+ if(act==='withdraw'){await api('mini-admin',{record:+i,rev:byId(i).rev,publish:false})}
+ else{
+ const id=act==='approve'?+$('student'+i).value:0
+ if(act==='approve'&&!id)throw Error('请先选择学生')
+ if(!confirm(id?'确认已核实身份，允许此微信账号查看该学生已发布的记录？':'确认撤销这条绑定或申请？'))return
+ await api('mini-admin',{uid:x.uid,student:id,request:x.request})
+ }
+ await wxAdmin()
+ })
+}
+async function shareMini(r){
+ if(!confirm('将此记录发布给 '+nameOf(r)+' 已绑定的学生及家长？修改或归档后自动撤回。'))return
+ await api('mini-admin',{record:r.id,rev:r.rev,publish:true});note('已发布，可在设置的微信学习端中撤回')
+}
+async function largeFile(f,title,data){
+ const batch=crypto.randomUUID()
+ data.size=f.size
+ data.sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('')
+ const chunk=786432,count=Math.ceil(f.size/chunk)
+ for(let n=0;n<count;n++){
+ const content=await new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=no;reader.readAsDataURL(f.slice(n*chunk,(n+1)*chunk))})
+ $('err').textContent='上传分块 '+(n+1)+' / '+count
+ await api('part',{batch,n,content})
+ }
+ await api('complete',{batch,title,data,count})
+}
+async function attachment(r){
+ const res=await fetch('/file?id='+r.id)
+ if(!res.ok)throw Error('附件读取失败')
+ const blob=await res.blob()
+ const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('')
+ if(blob.size!==r.data.size||sha!==r.data.sha)throw Error('附件完整性校验失败，请重新下载')
+ return blob
+}
+function aiPanel(task,initial,apply){
+ const form=$('dlg').querySelector('form')
+ $('aiBox')?.remove()
+ $('err').insertAdjacentHTML('beforebegin','<section id="aiBox" class="panel"><h3>AI 草稿</h3><p>仅下框文字将提交给 Cloudflare Workers AI。请先删除姓名、联系方式等隐私内容。模型建议需复核，不会自动入库。</p><textarea id="promptText" rows="7" maxlength="6000"></textarea>'+btn('askModel','确认发送并生成')+'<p id="aiState"></p><textarea id="draftAI" rows="8" placeholder="生成后可编辑"></textarea>'+btn('applyDraft','采用草稿')+'</section>')
+ $('promptText').value=initial
+ const box=$('aiBox'),send=box.querySelector('[data-act=askModel]')
+ box.scrollIntoView?.({block:'center'})
+ send.onclick=async()=>{
+ const output=$('draftAI'),status=$('aiState')
+ send.disabled=true;status.textContent='正在生成…'
+ try{const result=await api('assist',{task,approved:true,content:$('promptText').value});output.value=result.output;status.textContent='请核对事实和数字'}catch(e){status.textContent=e.message}finally{send.disabled=false}
+ }
+ box.querySelector('[data-act=applyDraft]').onclick=()=>{if($('draftAI').value.trim()){apply($('draftAI').value,form);box.remove()}}
+}
+function polish(){
+ const form=$('dlg').querySelector('form'),e=form.elements
+ const initial=e.report?e.report.value.replace(/^【.*】\s*/,''):[e.note.value,e.weak.value,e.work.value].map((x,i)=>['主要内容','薄弱点与解决办法','作业情况'][i]+'：'+x).join('\n')
+ aiPanel('feedback',initial,(s,f)=>{
+ if(f.elements.report){f.elements.report.value=s;return}
+ const match=s.replaceAll('**','').match(/主要内容[：:]\s*([\s\S]*?)薄弱点与解决办法[：:]\s*([\s\S]*?)作业情况[：:]\s*([\s\S]*)/)
+ if(match){['note','weak','work'].forEach((k,i)=>f.elements[k].value=match[i+1].trim())}
+ else{f.elements.note.value=s;$('err').textContent='请手动核对各栏目，草稿已放入主要内容。'}
+ })
+}
+async function scan(r){
+ modal('扫描试卷识别','<p>浏览器本地中文识别，文件不发送给模型。建议每批不超过 5 页，公式、图片和题号需校对。</p>'+(r?'<p>'+esc(r.title)+'</p>':'<input type="file" id="scanFile" required accept=".pdf,.jpg,.jpeg,.png">')+'<div class="twocol"><label>起始页<input type="number" min="1" value="1" name="start" required></label><label>识别页数<input type="number" min="1" max="5" value="1" name="count" required></label></div><p id="progress"></p>','开始识别',async form=>{
+ const f=r?await attachment(r):$('scanFile').files[0]
+ if(!f||f.size>33554432)throw Error('请使用 32 MB 以内的图片或 PDF')
+ const label=r?r.data.file:f.name,progress=$('progress')
+ const log=x=>{progress.textContent=x}
+ let worker,pdf,bitmap
+ try{
+ log('加载简体中文识别组件…')
+ if(!window.Tesseract)await new Promise((ok,no)=>{const script=document.createElement('script');script.src='/engine/ocr.js';script.onload=ok;script.onerror=()=>no(Error('识别组件加载失败'));document.head.append(script)})
+ const base=location.origin+'/engine/'
+ if(/\.pdf$/i.test(label)){
+ const lib=await import('/engine/pdf.mjs')
+ lib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.mjs'
+ pdf=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false,disableFontFace:true}).promise
+ }else bitmap=await createImageBitmap(f)
+ const start=pdf?Number(form.get('start')):1,end=pdf?Math.min(pdf.numPages,start+Number(form.get('count'))-1):1
+ if(start>end)throw Error('起始页超过 PDF 页数')
+ const results=[]
+ worker=await Tesseract.createWorker('chi_sim',1,{workerPath:base+'worker.js',workerBlobURL:false,corePath:base+'core.wasm.js',langPath:base.slice(0,-1),logger:m=>{if(m.status==='recognizing text')log('第 '+(start+results.length)+' 页 · '+Math.round(m.progress*100)+'%')},errorHandler:()=>log('本地识别失败，请刷新后重试')})
+ for(let i=start;i<=end;i++){
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+ if(pdf){
+ const page=await pdf.getPage(i),unit=page.getViewport({scale:1}),v=page.getViewport({scale:Math.min(3,2600/Math.max(unit.width,unit.height))})
+ canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height)
+ await page.render({canvasContext:ctx,viewport:v}).promise
+ }else{
+ const scale=Math.min(1,2800/Math.max(bitmap.width,bitmap.height))
+ canvas.width=bitmap.width*scale;canvas.height=bitmap.height*scale;ctx.drawImage(bitmap,0,0,canvas.width,canvas.height)
+ }
+ results.push((await worker.recognize(canvas)).data.text)
+ if(!$('dlg').open||!progress.isConnected)return
+ }
+ await importForm('import');$('actionForm').elements.raw.value=results.join('\n');$('actionForm').elements.source.value=label
+ }finally{await worker?.terminate();await pdf?.destroy();bitmap?.close()}
+ })
 }
 
 run(init)
