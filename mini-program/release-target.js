@@ -2,6 +2,6 @@
 module.exports = Object.freeze({
   configured: true,
   rootDomain: "daofazuoye.cn",
-  webOrigin: "https://daofazuoye.cn",
-  apiOrigin: "https://daofazuoye.cn",
+  webOrigin: "https://www.daofazuoye.cn",
+  apiOrigin: "https://www.daofazuoye.cn",
 });
