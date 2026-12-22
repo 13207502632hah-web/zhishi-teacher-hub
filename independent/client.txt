@@ -1,4 +1,4 @@
-const pages={'/v2/modules/papers':'试卷','/papers':'试卷','/questions':'题库','/v2/modules/students':'学生','/v2/modules/assignments':'作业','/v2/modules/learning':'反馈','/lessons':'课时','/assessments':'成绩','/calendar':'课表','/resources':'试卷','/v2/account':'设置','/v2/settings':'设置','/v2/modules/finance':'统计','/v2/schedule-imports':'课表'}
+const pages={'/v2/modules/papers':'试卷','/papers':'试卷','/questions':'题库','/v2/modules/students':'学生','/v2/modules/assignments':'作业','/v2/modules/learning':'反馈','/lessons':'课时','/assessments':'成绩','/calendar':'课表','/resources':'试卷','/v2/account':'设置','/v2/settings':'设置','/v2/modules/finance':'结算','/v2/schedule-imports':'课表'}
 let day=new Date(Date.now()+28800000).toISOString().slice(0,10), month=day.slice(0,7),paperSeed='',seed={},fileURL='',filterStatus='',search='',grade='',limit=40
 const nameOf=r=>byId(r?.parent)?.title||'未选择学生'
 const plusDay=(s,n)=>new Date(Date.parse(s)+86400000*n).toISOString().slice(0,10)
@@ -23,24 +23,24 @@ function stats(){
  const money=l.reduce((n,r)=>n+Number(r.data.fee||0),0)
  const rate=r=>100*r.data.score/r.data.total
  const mistakes=a.filter(r=>r.kind==='错题'&&r.data.status!=='已掌握')
- return '<div class="line titlebar"><h1 class="grow">学情与课时</h1>'+picker()+'<input id="month" type="month" aria-label="统计月份" value="'+month+'">'+btn('csv','导出本月明细')+'</div><div class="tiles">'+tile('课时','已完成课时',hours.toFixed(1)+' 小时')+tile('作业','已交或订正',w.filter(r=>['已订正','已提交'].includes(r.data.status)).length+' / '+w.length)+tile('成绩','平均得分率',g.length?(g.reduce((s,r)=>s+rate(r),0)/g.length).toFixed(1)+'%':'—')+tile('反馈','课堂反馈',a.filter(r=>r.kind==='反馈').length)+'</div><div class="split"><div class="panel"><h2>成绩记录 · 按考试日期</h2>'+(g.map(r=>'<div class="item">'+esc(r.data.date+' · '+nameOf(r)+' · '+r.title)+'<b>　'+esc(r.data.score)+' / '+esc(r.data.total)+'</b><meter max="100" value="'+rate(r)+'"></meter><small>'+esc(r.data.note)+'</small></div>').join('')||'暂无成绩')+'</div><div class="panel"><h2>待复习错题 · '+mistakes.length+'</h2>'+mistakes.map(r=>item(r,false)).join('')+'<h2>课时核对</h2><p>已完成 '+l.length+' 节，课费合计 ¥ '+money.toFixed(2)+'。</p><small>仅合计已完成课时的单节费用，未填按 0 计算。作业按截止日期统计。</small>'+l.map(r=>item(r,false)).join('')+'</div></div>'
+ return '<div class="line titlebar"><h1 class="grow">学情与课时</h1>'+picker()+'<input id="month" type="month" aria-label="统计月份" value="'+month+'">'+(student?btn('report','生成月度反馈',student,'action'):'')+btn('csv','导出本月明细')+'</div><div class="tiles">'+tile('课时','已完成课时',hours.toFixed(1)+' 小时')+tile('作业','已交或订正',w.filter(r=>['已订正','已提交'].includes(r.data.status)).length+' / '+w.length)+tile('成绩','平均得分率',g.length?(g.reduce((s,r)=>s+rate(r),0)/g.length).toFixed(1)+'%':'—')+tile('反馈','课堂反馈',a.filter(r=>r.kind==='反馈').length)+'</div><div class="split"><div class="panel"><h2>成绩记录 · 按考试日期</h2>'+(g.map(r=>'<div class="item">'+esc(r.data.date+' · '+nameOf(r)+' · '+r.title)+'<b>　'+esc(r.data.score)+' / '+esc(r.data.total)+'</b><meter max="100" value="'+rate(r)+'"></meter><small>'+esc(r.data.note)+'</small></div>').join('')||'暂无成绩')+'</div><div class="panel"><h2>待复习错题 · '+mistakes.length+'</h2>'+mistakes.map(r=>item(r,false)).join('')+'<h2>课时核对</h2><p>已完成 '+l.length+' 节，课费合计 ¥ '+money.toFixed(2)+'。</p><small>仅合计已完成课时的单节费用，未填按 0 计算。作业按截止日期统计。</small>'+l.map(r=>item(r,false)).join('')+'</div></div>'
 }
 function settings(){
  return '<h1>设置与数据</h1><section class="split"><div class="panel"><h2>账号安全</h2><p>修改教师密码后，所有设备都需重新登录。</p>'+btn('password','修改密码')+'</div><div class="panel"><h2>数据导出</h2><p>包含归档及学生个人记录，请妥善保管。原卷附件请另行下载。</p>'+btn('json','导出记录 JSON')+'</div></section>'
 }
 function nav(){
- const group=teaching.includes(kind)?'学生':prep.includes(kind)?'备课':kind
- return '<header><nav><b class="brand">知师研室</b>'+[['首页','今日'],['备课','备课'],['课表','课表'],['试卷','试卷库'],['题库','题库组卷'],['学生','教学记录'],['统计','学情'],['设置','设置']].map(([k,v])=>btn('tab',v,k,group===k?'on':'')).join('')+btn('logout','退出','','push')+'</nav></header>'
+ const group=kind==='收款'?'结算':teaching.includes(kind)?'学生':prep.includes(kind)?'备课':kind
+ return '<header><nav><b class="brand">知师研室</b>'+[['首页','今日'],['备课','备课'],['课表','课表'],['试卷','试卷库'],['题库','题库组卷'],['学生','教学记录'],['统计','学情'],['结算','结算'],['设置','设置']].map(([k,v])=>btn('tab',v,k,group===k?'on':'')).join('')+btn('logout','退出','','push')+'</nav></header>'
 }
 function changePage(k){
  kind=k;arch=0;filterStatus='';search='';grade='';limit=40
- if(!teaching.includes(k)&&!['统计','课表'].includes(k)||k==='学生')student=0
+ if(!teaching.includes(k)&&!['统计','课表','结算'].includes(k)||k==='学生')student=0
  if(k==='课表')day=today()
  render()
 }
 function render(){
  if(!types.includes(kind)){
- $('app').innerHTML=nav()+'<main>'+({'首页':home,'课表':calendar,'统计':stats,'设置':settings}[kind]||home)()+'</main>'
+ $('app').innerHTML=nav()+'<main>'+({'首页':home,'课表':calendar,'统计':stats,'结算':finance,'设置':settings}[kind]||home)()+'</main>'
  if($('student'))$('student').onchange=e=>{student=+e.target.value;render()}
  if($('datePick'))$('datePick').onchange=e=>{if(e.target.value){day=e.target.value;render()}}
  if($('month'))$('month').onchange=e=>{if(e.target.value){month=e.target.value;render()}}
@@ -70,7 +70,8 @@ const fields={
 '备课':'date 日期 date;grade 年级;topic 知识点;note 教学目标与重难点 *;plan 课堂安排 *;work 练习与作业 *',
 '反思':'date 日期 date;note 课堂观察 *;plan 改进计划 *;status 状态 待落实/已落实'
 }
-const types=Object.keys(fields), teaching=types.slice(2,8),prep=['备课','反思']
+fields['收款']='date 登记日期 date;period 结算月份 month;method 类型 收款/退款;amount 金额（元） number;note 备注 *'
+const types=Object.keys(fields), teaching=[...types.slice(2,8),'收款'],prep=['备课','反思']
 const specs=k=>fields[k].split(';').map(s=>s.split(' '))
 const byId=id=>rows.find(r=>r.id===+id)
 const active=k=>rows.filter(r=>r.kind===k&&!r.archived)
@@ -110,7 +111,7 @@ function renderRecords(){
  $('app').innerHTML=nav()+'<main>'+
  '<div class="line"><div class="grow"><div class="accent">'+(teachingView?'学生档案':kind==='试卷'?'教学资料':'选题组卷')+'</div><h1>'+kind+(kind==='学生'?'名单':kind==='试卷'?'库':'')+'</h1></div>'+
  (kind==='题库'?btn('build','组卷','', 'build'):'')+btn('add',kind==='试卷'?'＋ 上传试卷':'＋ 新增'+(kind==='题库'?'题目':kind),'','primary')+'</div>'+
- (teachingView?'<div class="tabs">'+teaching.map(k=>btn('tab',k,k,k===kind?'on':'')).join('')+'</div>':'')+
+ (teachingView?'<div class="tabs">'+teaching.filter(k=>k!=='收款').map(k=>btn('tab',k,k,k===kind?'on':'')).join('')+'</div>':'')+
  '<div class="line bar"><input id="query" class="grow" placeholder="搜索标题、知识点或内容" aria-label="搜索">'+
  (teachingView?'<select id="student" aria-label="筛选学生">'+opts([[0,'全部学生'],...rows.filter(r=>r.kind==='学生').map(r=>[r.id,r.title+(r.archived?'（已归档）':'')])],student)+'</select>':
  '<select id="grade" aria-label="筛选年级">'+opts([['','全部年级'],...[...new Set(rows.filter(r=>r.kind===kind).map(r=>r.data.grade).filter(Boolean))].map(x=>[x,x])])+'</select>')+
@@ -160,6 +161,7 @@ function edit(r,items,target,initial={}){
  const save=e.submitter||e.target.querySelector('button.primary');save.disabled=true
  run(async()=>{
  const {title,parent,...data}=Object.fromEntries(new FormData(e.target))
+ if(k==='成绩'&&d.assignment){data.assignment=d.assignment;data.marking=d.marking;data.remark=d.remark;data.missed=d.missed}
  if(k==='错题'&&d.question)data.question=d.question
  if(data.fee&&(!Number.isFinite(+data.fee)||+data.fee<0))throw Error('请核对课费金额')
  if(items||d.items)data.items=items||d.items
@@ -173,6 +175,7 @@ function edit(r,items,target,initial={}){
  await api('save',{kind:k,id:r?.id,rev:r?.rev,title,parent:+parent||null,data,upload})
  $('dlg').close();kind=k;arch=0;if(parent)student=+parent;else student=0
  if(items)selection.clear()
+ if(previous==='结算'){kind='结算';if(data.period)month=data.period}
  if(previous==='课表'&&k==='课时'){kind='课表';day=data.date}
  if(previous!==k||!r){filterStatus='';grade='';search=''}
  if(previous==='首页'&&r)kind='首页'
@@ -210,11 +213,12 @@ document.addEventListener('click',e=>run(async()=>{
 function extra(r){
  const b=(a,t)=>btn(a,t,r.id,'action')
  switch(r.kind){
- case '试卷':return (r.data.file&&/\.(png|jpe?g|pdf)$/i.test(r.data.file)?b('view','预览'):'')+(r.data.file&&/\.docx$/i.test(r.data.file)?b('split','拆题'):'')+b('assign','布置作业')+b('score','录入成绩')
+ case '试卷':return (r.data.file&&/\.(png|jpe?g|pdf)$/i.test(r.data.file)?b('view','预览'):'')+(r.data.file&&/\.docx$/i.test(r.data.file)?b('split','拆题'):'')+b('batchAssign','批量布置')+b('assign','布置作业')+b('score','录入成绩')
  case '课时':return r.data.status==='已取消'?'':(r.data.status!=='已完成'?b('done','完成课时'):'')+b('feedback','写反馈')+b('assign','留作业')
- case '作业':return (r.data.status==='待完成'?b('done','已提交'):r.data.status==='已提交'?b('done','已订正'):'')+b('score','录入成绩')
- case '学生':return b('studentStats','学情')+b('lesson','排课')
- case '成绩':case '题库':return b('wrong','登记错题')
+ case '作业':return (byId(r.data.paper)?.data.items?.length?b('mark',active('成绩').some(a=>a.data.assignment===r.id)?'复核批改':'批改'):'')+(r.data.status==='待完成'?b('done','已提交'):r.data.status==='已提交'?b('done','已订正'):'')+b('score','录入成绩')
+ case '学生':return b('report','月度反馈')+b('studentStats','学情')+b('lesson','排课')
+ case '成绩':if(r.data.missed?.length)return b('mistakes','导入失分题');return b('wrong','登记错题')
+ case '题库':return b('wrong','登记错题')
  case '备课':return b('fromPrep','安排课时')
  case '错题':return r.data.status==='已掌握'?'':b('master','标记掌握')
  default:return ''
@@ -257,6 +261,25 @@ function csv(){
 }
 async function more(act,id,r){
  switch(act){
+ case 'receive':edit(null,null,'收款',{parent:+id,period:month,title:month+' 课费'});break
+ case 'bill':bill(+id);break
+ case 'ledgerCSV':ledgerCSV();break
+ case 'report':report(+id);break
+ case 'batchAssign':batchAssign(r);break
+ case 'mark':mark(r);break
+ case 'mistakes':{
+  const qs=r.data.missed.map(byId).filter(q=>q&&!active('错题').some(x=>x.parent===r.parent&&x.data.question===q.id))
+  if(!qs.length){note('失分题已收录');break}
+  modal('核对失分题 · '+nameOf(r),qs.map(q=>'<label class="item"><input type="checkbox" name="qid" value="'+q.id+'" checked> '+esc(q.title)+'</label>').join(''),'加入错题本',async f=>{
+    const selected=f.getAll('qid').map(byId)
+    if(!selected.length)throw Error('请勾选题目')
+    try{for(const q of selected){
+     if(active('错题').some(x=>x.parent===r.parent&&x.data.question===q.id))continue
+     await api('save',{kind:'错题',parent:r.parent,title:q.title.slice(0,180),data:{date:r.data.date,question:q.id,status:'待订正',topic:q.data.topic||'',note:r.title+' · 失分',analysis:[q.data.answer,q.data.analysis].filter(Boolean).join('\\n')}})
+    }}finally{await load()}
+    $('dlg').close();student=r.parent;changePage('错题')
+  });break
+ }
  case 'more':limit+=40;list();break
  case 'day':day=id;render();break
  case 'key':$('sheet').innerHTML='<div class="noprint line">'+btn('back','返回')+btn('print','学生版',id)+btn('paper','打印 / 存为 PDF')+'</div><h2>'+esc(r.title)+' · 参考答案</h2>'+r.data.items.map((qid,i)=>'<article><b>'+(i+1)+'. </b>'+esc(byId(qid).data.answer||'未填写')+'</article>').join('');break
@@ -372,6 +395,110 @@ async function importForm(act,r){
  $('dlg').close();changePage(schedule?'课时':'题库');note('本次导入 '+count+' 条')
  })
  })}
+}
+
+
+function monthlyRows(k,id=student,m=month){
+ return active(k).filter(r=>(!id||r.parent===+id)&&r.data.date?.slice(0,7)===m).sort((a,b)=>a.data.date.localeCompare(b.data.date))
+}
+const cents=v=>Math.round(Number(v||0)*100)
+const yuan=n=>(n/100).toFixed(2)
+function ledger(id=student){
+ const l=monthlyRows('课时',id).filter(r=>r.data.status==='已完成')
+ const receipts=active('收款').filter(r=>(!id||r.parent===+id)&&r.data.period===month)
+ const due=l.reduce((n,r)=>n+cents(r.data.fee),0)
+ const paid=receipts.reduce((n,r)=>n+cents(r.data.amount)*(r.data.method==='退款'?-1:1),0)
+ return {l,receipts,due,paid,missing:l.filter(r=>!String(r.data.fee??'').trim()).length}
+}
+function finance(){
+ const {l,receipts,due,paid,missing}=ledger()
+ const line=(a,n)=>'<div class="panel"><small>'+a+'</small><h2>¥ '+yuan(n)+'</h2></div>'
+ const members=rows.filter(r=>r.kind==='学生'&&(!student||r.id===student))
+ const details=members.map(x=>{
+ const t=ledger(x.id)
+ if(!t.l.length&&!t.receipts.length)return ''
+ return '<div class="item line"><div class="grow"><b>'+esc(x.title)+'　'+t.l.length+' 节</b>应收 '+yuan(t.due)+'　实收 '+yuan(t.paid)+'　差额 '+yuan(t.due-t.paid)+(t.missing?' · 缺 '+t.missing+' 笔课费':'')+'</div>'+btn('bill','核对明细',x.id)+btn('receive','登记',x.id,'action')+'</div>'
+ }).join('')
+ return '<div class="line titlebar"><h1 class="grow">课时结算</h1>'+picker()+'<input id="month" type="month" value="'+month+'" aria-label="结算月份">'+btn('receive','登记收退款',student,'primary')+btn('ledgerCSV','导出对账表')+'</div><div class="tiles"><div class="panel"><small>完成课时</small><h2>'+l.length+' 节</h2></div>'+line('已填课费合计',due)+line('实收减退款',paid)+line(due>=paid?'未收金额':'多收金额',Math.abs(due-paid))+'</div>'+
+ (missing?'<p class="warn">'+missing+' 节课未填课费，应收和差额暂不完整。</p>':'')+
+ '<section class="panel"><h2>按学生核对</h2><p class="muted">按课时所属月核对。登记只用于记账，不发起扣款或转账。</p>'+(details||'本月暂无已完成课时或收退款。')+'</section><section class="panel"><div class="line"><h2 class="grow">本期流水</h2>'+btn('tab','全部流水与归档','收款')+'</div>'+receipts.map(r=>'<div class="item line"><div class="grow">'+esc(r.data.date+' · '+nameOf(r)+' · '+r.data.method+' ¥ '+r.data.amount+' '+r.data.note)+'</div>'+btn('edit','编辑',r.id)+'</div>').join('')+'</section>'
+}
+function bill(id){
+ const {l,receipts,due,paid,missing}=ledger(id)
+ modal(byId(id).title+' · '+month,'<p>应收 '+yuan(due)+'　净收 '+yuan(paid)+'　差额 '+yuan(due-paid)+'</p>'+(missing?'<p class="warn">有未填费用的课时</p>':'')+l.map(r=>'<div class="item line"><div class="grow">'+esc(r.data.date+' '+r.data.start+' '+r.title+' · '+(r.data.fee||'未填费用'))+'</div>'+btn('edit','核对',r.id)+'</div>').join('')+receipts.map(r=>'<div class="item">'+esc(r.data.date+' '+r.data.method+' '+r.data.amount+' '+(r.data.note||''))+'</div>').join(''))
+}
+function ledgerCSV(){
+ const body=[['结算月','学生编号','姓名','已完成节数','未填课费节数','已填应收','净实收','差额']]
+ for(const x of rows.filter(r=>r.kind==='学生'&&(!student||r.id===student))){
+ const t=ledger(x.id)
+ if(t.l.length||t.receipts.length)body.push([month,x.id,"'"+x.title,t.l.length,t.missing,yuan(t.due),yuan(t.paid),yuan(t.due-t.paid)])
+ }
+ download('对账-'+month+'.csv','\uFEFF'+body.map(a=>a.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n'),'text/csv')
+}
+function report(id){
+ const at=k=>monthlyRows(k,id)
+ const lessons=at('课时').filter(r=>r.data.status==='已完成'),work=at('作业'),g=at('成绩'),feedback=at('反馈'),wrong=at('错题').filter(x=>x.data.status!=='已掌握')
+ const total=lessons.reduce((t,r)=>t+(Date.parse('2000-01-01T'+r.data.end+'Z')-Date.parse('2000-01-01T'+r.data.start+'Z'))/60000,0)
+ const summarize=a=>[...new Set(a.filter(Boolean))].slice(-6).join('、')||'暂未记录'
+ const lines=['【'+byId(id).title+' · '+month+' 学习反馈】','上课时间：本月完成 '+lessons.length+' 节，共 '+total+' 分钟。','主要内容：'+summarize(lessons.map(x=>x.title)),'薄弱点与解决办法：'+summarize(feedback.map(x=>x.data.weak)),'作业情况：'+(work.length?'本月应交 '+work.length+' 份，已提交或订正 '+work.filter(x=>['已提交','已订正'].includes(x.data.status)).length+' 份。':'暂未记录')]
+ if(g.length)lines.push('成绩记录：'+g.map(x=>x.title+' '+x.data.score+'/'+x.data.total).join('，'))
+ if(wrong.length)lines.push('后续复习：'+summarize(wrong.map(x=>x.data.topic||x.title)))
+ modal('阶段反馈 · '+month,'<p class="muted">按本月已有记录整理，可直接编辑。仅复制，不自动发送。</p><textarea name="report" rows="14">'+esc(lines.join('\n'))+'</textarea>','复制反馈',async f=>{await navigator.clipboard.writeText(f.get('report'));$('dlg').close();note('已复制月度反馈')})
+}
+function batchAssign(paper){
+ const members=active('学生')
+ if(!members.length){note('请先添加学生');return}
+ const groups=[...new Set(members.map(x=>x.data.group).filter(Boolean))]
+ modal('分发作业 · '+paper.title,'<label>截止日期<input name="date" required type="date" value="'+today()+'"></label><label>作业要求<textarea name="note" maxlength="2000"></textarea></label><label>按班级勾选<select id="group">'+opts([['','手动勾选'],...groups.map((g,i)=>[i+1,g])],'')+'</select></label><p>逐人创建作业记录，同卷、同学生、同截止日期将跳过。不会发送通知。</p>'+members.map(r=>'<label class="item"><input type="checkbox" name="pupil" value="'+r.id+'"> '+esc(r.title+' · '+(r.data.group||'未分班'))+'</label>').join(''),'确认布置',async f=>{
+ const ids=f.getAll('pupil').map(Number)
+ if(!ids.length)throw Error('请勾选学生')
+ let count=0
+ try{
+ for(const parent of ids){
+ if(active('作业').some(x=>x.parent===parent&&+x.data.paper===paper.id&&x.data.date===f.get('date')))continue
+ await api('save',{kind:'作业',title:paper.title,parent,data:{date:f.get('date'),paper:String(paper.id),status:'待完成',note:f.get('note')}});count++
+ }
+ }finally{await load()}
+ $('dlg').close();student=0;changePage('作业');note('已创建 '+count+' 份，跳过 '+(ids.length-count)+' 份')
+ })
+ $('group').onchange=e=>document.querySelectorAll('input[name=pupil]').forEach(x=>x.checked=!!e.target.value&&byId(x.value).data.group===groups[e.target.value-1])
+}
+function objective(q){
+ const key=String(q.data.answer||'').normalize('NFKC').trim().toUpperCase()
+ return q.data.type==='选择题'&&/^[A-H]$/.test(key)?key:''
+}
+function mark(r){
+ const p=byId(r.data.paper),qs=p?.data.items?.map(byId)
+ if(r.data.status==='待完成'){note('请先将作业标记为已提交');return}
+ if(!qs?.length||qs.some(q=>!q)){note('请关联有题目的组卷');return}
+ const max=qs.reduce((n,q)=>n+cents(q.data.points),0)
+ if(max<=0){note('请先设置题目分值');return}
+ const prior=rows.find(x=>!x.archived&&x.kind==='成绩'&&x.data.assignment===r.id)
+ const lines=qs.map((q,i)=>{
+ const key=objective(q),pts=Number(q.data.points),v=prior?.data.marking?.[q.id]??''
+ return '<section class="item"><b>'+(i+1)+'. '+esc(q.title)+'</b><pre>'+esc(q.data.options)+'</pre><label>'+(key?'学生选项':'教师评分（满分 '+pts+'）')+(key?'<select required name="q'+i+'">'+opts([['','请选择'],...Array.from('ABCDEFGH',x=>[x,x]),['-','未答']],v)+'</select>':'<input required type="number" min="0" max="'+pts+'" step=".01" name="q'+i+'" value="'+esc(v)+'">')+'</label><small>参考答案：'+esc(q.data.answer||'未设置')+'　'+esc(q.data.analysis)+'</small></section>'
+ }).join('')
+ modal('批改 · '+nameOf(r)+' · '+r.title,'<p>仅标准答案为单个 A–H 的选择题自动判分，其他题请按参考答案手动给分。</p>'+lines+'<label>教师评语<textarea name="remark" maxlength="1200">'+esc(prior?.data.remark)+'</textarea></label><p id="gradePreview" aria-live="polite"></p>',prior?'确认更新本次成绩':'确认保存成绩',async f=>{
+ const result=calc(f)
+ if(!result.complete)throw Error('请完成所有题目评分')
+ if(prior&&prior.parent!==r.parent)throw Error('作业学生已变更，请核对原成绩')
+ await api('save',{kind:'成绩',id:prior?.id,rev:prior?.rev,parent:r.parent,title:r.title,data:{score:yuan(result.sum),total:yuan(max),date:prior?.data.date||today(),paper:String(p.id),assignment:r.id,marking:result.marking,missed:result.missed,remark:f.get('remark'),note:result.detail+'\n'+f.get('remark')}})
+ $('dlg').close();await load();note('已保存成绩 '+yuan(result.sum)+' / '+yuan(max))
+ })
+ function calc(f){
+ let sum=0,complete=true,marking={},wrong=[],missed=[]
+ qs.forEach((q,i)=>{
+ const val=f.get('q'+i),key=objective(q),pts=cents(q.data.points)
+ if(val===''){complete=false;return}
+ const got=key?(key===val?pts:0):cents(val)
+ marking[q.id]=val;sum+=got
+ if(got<pts)missed.push(q.id)
+ if(got<pts)wrong.push('第'+(i+1)+'题'+(q.data.topic?'（'+q.data.topic+'）':''))
+ })
+ return {complete,sum,marking,missed,detail:wrong.length?'失分题：'+wrong.join('、'):'未失分'}
+ }
+ function update(){const result=calc(new FormData($('actionForm')));$('gradePreview').textContent='已评得分 '+yuan(result.sum)+' / '+yuan(max)+'　'+(result.complete?result.detail:'待评完')}
+ $('actionForm').oninput=update;update()
 }
 
 run(init)
