@@ -28,7 +28,7 @@ db.prepare('INSERT INTO auth(id,setup,until) VALUES (1,?,?)').run(Buffer.from(aw
 const DB={prepare(sql){return {bind(...values){const stmt=db.prepare(sql);return {first:()=>stmt.get(...values),run:()=>({meta:stmt.run(...values)}),all:()=>({results:stmt.all(...values)})}}}},batch:items=>items.map(i=>i.run())}
 let cookie=''
 async function req(path,o={}){
- const result=await app.fetch(new Request(new URL(path,origin),{...o,headers:{...o.headers,Origin:origin,Cookie:cookie}}),{DB})
+ const result=await app.fetch(new Request(new URL(path,origin),{...o,headers:{...o.headers,Origin:origin,Cookie:cookie}}),{DB,AI:{run:async()=>({choices:[{message:{content:'建议测试'}}]})}})
  if(result.headers.has('set-cookie'))cookie=result.headers.get('set-cookie').split(';')[0]
  return result
 }
@@ -124,6 +124,40 @@ f.elements.pupil.checked=true;f.elements.date.value='2029-01-02';f.requestSubmit
 assert.equal(byId(18),undefined)
 changePage('成绩');click('mistakes');await wait()
 assert.match(d.querySelector('#msg').textContent,/已收录/)
+await save('/assist',{task:'mark',content:'例题',approved:true})
+await save('/assist',{task:'mark',content:'例题',approved:false},400)
+await save('/helpers',{login:'test01',password,mode:'entry'})
+const owner=cookie
+await save('/login',{login:'test01',password})
+const guest=cookie
+assert((await (await req('/list')).json()).every(x=>x.kind==='题库'))
+await save('/save',{kind:'学生',title:'forbidden',data:{}},403)
+await save('/save',{kind:'题库',title:'新试题',data:{points:'2'}})
+await save('/archive',{id:1,archived:1,rev:1},403)
+assert.equal((await req('/file?id=1')).status,403)
+assert.equal((await req('/mini-admin')).status,403)
+cookie=owner
+await save('/helpers',{login:'test01',disable:true})
+cookie=guest
+assert.equal((await req('/list')).status,401)
+cookie=owner
+const batch=crypto.randomUUID(), file=Buffer.alloc(9*1024*1024,77),sha=Buffer.from(await crypto.subtle.digest('SHA-256',file)).toString('hex')
+for(let i=0;i<12;i++)await save('/part',{batch,n:i,content:file.subarray(i*786432,(i+1)*786432).toString('base64')})
+await save('/complete',{batch,count:12,title:'大试卷',data:{file:'sample.pdf',sha,size:file.length}})
+assert.deepEqual(Buffer.from(await (await req('/file?id='+db.prepare("select id from records where title='大试卷'").get().id)).arrayBuffer()),file)
+await save('/api/v2/mini/login',{code:'abcdef'},503)
+assert.equal((await req('/api/v2/mini/me')).status,401)
+const wxToken=crypto.randomUUID()
+const hash=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(wxToken))).toString('hex')
+db.prepare("insert into mini_members(uid,student,enabled) values('one',1,1)").run()
+db.prepare("insert into mini_sessions values(?,'one',?)").run(hash,Date.now())
+const mini=async(path)=>req('/api/v2/mini/'+path,{headers:{Authorization:'Bearer '+wxToken}})
+assert.equal((await (await mini('assignments')).json()).assignments.length,0)
+await save('/mini-admin',{record:6,rev:byId(6).rev,publish:true})
+assert.equal((await (await mini('assignments')).json()).assignments.length,1)
+assert.equal((await mini('portal?studentId=999')).status,403)
+await save('/mini-admin',{uid:'one'})
+assert.equal((await mini('me')).status,401)
 await save('/password',{current:password,next:crypto.randomUUID()})
 assert.equal((await req('/list')).status,401)
 console.log('PASS UI and API integration')
