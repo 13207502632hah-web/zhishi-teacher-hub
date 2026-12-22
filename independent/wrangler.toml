@@ -1,0 +1,12 @@
+name = "zhishi-hub"
+main = "worker.mjs"
+compatibility_date = "2025-10-01"
+workers_dev = true
+[[d1_databases]]
+binding = "DB"
+database_name = "zhishi-hub-independent"
+database_id = "6748adc6-c068-458f-94da-c03eca4caa4f"
+[[rules]]
+type = "Text"
+globs = ["**/*.html", "**/*.txt"]
+fallthrough = true
