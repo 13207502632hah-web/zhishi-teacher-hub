@@ -1,0 +1,98 @@
+// From independent/ with Node 24: npm install --no-save --ignore-scripts jsdom@26.1.0 && node integration.mjs
+// Uses only an in-memory SQLite database and randomly generated local test credentials.
+import {JSDOM} from 'jsdom'
+import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
+import fs from 'node:fs'
+import {deflateRawSync} from 'node:zlib'
+const source=fs.readFileSync('worker.mjs','utf8').replace("import template from './template.html'",()=> "const template="+JSON.stringify(fs.readFileSync('template.html','utf8'))).replace("import client from './client.txt'",()=> "const client="+JSON.stringify(fs.readFileSync('client.txt','utf8')))
+const {default:app}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
+function docxFixture(){
+ const path=Buffer.from('word/document.xml')
+ const data=deflateRawSync(Buffer.from('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>1.试卷示例</w:t></w:r></w:p></w:body></w:document>'))
+ const start=Buffer.alloc(30),central=Buffer.alloc(46),end=Buffer.alloc(22)
+ start.writeUInt32LE(0x04034b50)
+ central.writeUInt32LE(0x02014b50)
+ central.writeUInt16LE(8,10)
+ central.writeUInt32LE(data.length,20)
+ central.writeUInt16LE(path.length,28)
+ end.writeUInt32LE(0x06054b50)
+ end.writeUInt16LE(1,10)
+ end.writeUInt32LE(start.length+data.length,16)
+ return Buffer.concat([start,data,central,path,end])
+}
+const db=new DatabaseSync(':memory:')
+db.exec(fs.readFileSync('schema.sql','utf8'))
+const code=crypto.randomUUID(), password=crypto.randomUUID(), origin='https://local.test'
+db.prepare('INSERT INTO auth(id,setup,until) VALUES (1,?,?)').run(Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code))).toString('hex'),Date.now())
+const DB={prepare(sql){return {bind(...values){const stmt=db.prepare(sql);return {first:()=>stmt.get(...values),run:()=>({meta:stmt.run(...values)}),all:()=>({results:stmt.all(...values)})}}}},batch:items=>items.map(i=>i.run())}
+let cookie=''
+async function req(path,o={}){
+ const result=await app.fetch(new Request(new URL(path,origin),{...o,headers:{...o.headers,Origin:origin,Cookie:cookie}}),{DB})
+ if(result.headers.has('set-cookie'))cookie=result.headers.get('set-cookie').split(';')[0]
+ return result
+}
+async function save(path,b,status=200){
+ const r=await req(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})
+ assert.equal(r.status,status,await r.text())
+}
+await save('/login',{password,code})
+const page=await(await req('/')).text()
+const dom=new JSDOM(page,{url:origin,runScripts:'outside-only'})
+const w=dom.window, d=w.document
+w.fetch=req;w.scrollTo=()=>{};w.Blob=Blob;w.DecompressionStream=DecompressionStream;w.TextDecoder=TextDecoder
+w.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+w.HTMLDialogElement.prototype.close=function(){this.open=false}
+w.eval(d.querySelector('script').textContent+'\nwindow.test={edit,changePage,load,splitText,more,byId,preview,word}')
+const wait=()=>new Promise(ok=>setTimeout(ok,15))
+await wait()
+const {edit,changePage,load,splitText,more,byId,preview,word}=w.test
+assert.match(d.body.innerHTML,/今日教学/)
+const click=(act,id)=>{const b=d.querySelector('[data-act="'+act+'"]'+(id?'[data-id="'+id+'"]':''));assert(b,act);b.click()}
+async function fill(values){
+ const f=d.querySelector('#edit')
+ for(const [k,v] of Object.entries(values))f.elements[k].value=v
+ f.requestSubmit();await wait()
+ assert(!d.querySelector('dialog').open,d.querySelector('#err').textContent)
+}
+click('new','学生');await fill({title:'示例'})
+click('lesson');await fill({title:'道法',start:'08:00',end:'09:00',fee:100})
+click('done');await wait();assert.equal(byId(2).data.status,'已完成')
+click('feedback');await fill({weak:'复习',work:'练习'})
+assert.equal(byId(3).parent,1)
+await save('/save',{kind:'课时',title:'冲突',parent:1,data:byId(2).data},409)
+changePage('题库');click('add');await fill({title:'测试1',options:'A. 示例',answer:'A'})
+d.querySelector('[type=checkbox]').click();click('build')
+d.querySelector('#actionForm').requestSubmit();await wait()
+await fill({title:'组卷'})
+click('print');assert.match(d.querySelector('#sheet').textContent,/测试1/)
+click('answers');assert.match(d.querySelector('#sheet').textContent,/答案：A/);click('back')
+click('assign');await fill({parent:'1'});click('done');await wait()
+assert.equal(byId(6).data.status,'已提交')
+click('score');await fill({score:90})
+changePage('统计');assert.match(d.querySelector('main').textContent,/90.0%/)
+changePage('课表');assert.match(d.querySelector('main').textContent,/08:00/)
+assert.equal(splitText('1.题干\nA.选项\n答案：A\n解析：说明\n2.第二题').length,2)
+click('schedule')
+let f=d.querySelector('#actionForm')
+f.elements.raw.value='示例，2026-12-30，10:00，12:00，模拟课'
+f.requestSubmit();await wait()
+d.querySelector('#actionForm').requestSubmit();await wait()
+assert.equal(byId(8).title,'模拟课')
+changePage('题库');click('import');await wait()
+f=d.querySelector('#actionForm');f.elements.raw.value='1.题干\nA.选项\n答案：A\n解析：说明\n2.第二题'
+f.requestSubmit();await wait();d.querySelector('#actionForm').requestSubmit();await wait()
+assert.equal(byId(9).data.answer,'A')
+assert.equal(byId(10).title,'第二题')
+for(const kind of ['首页','学生','课时','作业','反馈','成绩','课表','设置','统计','试卷','题库'])changePage(kind)
+assert.match(await word(new Blob([docxFixture()])),/试卷示例/)
+await save('/save',{kind:'题库',title:'测试1',data:{options:'A. 示例',points:2}},409)
+await save('/archive',{id:4,rev:1,archived:1})
+await save('/archive',{id:4,rev:2,archived:0})
+changePage('备课');click('add');await fill({title:'准备',note:'要点'})
+changePage('题库');await more('wrong','4',byId(4));await fill({parent:1})
+assert.equal(byId(12).kind,'错题')
+changePage('统计');assert.match(d.querySelector('main').textContent,/待复习错题 · 1/)
+await save('/password',{current:password,next:crypto.randomUUID()})
+assert.equal((await req('/list')).status,401)
+console.log('PASS UI and API integration')
