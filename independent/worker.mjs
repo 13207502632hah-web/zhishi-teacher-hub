@@ -9,7 +9,7 @@ async function derive(password,salt){
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'}
 const json=(x,status=200,h={})=>Response.json(x,{status,headers:{...headers,...h}})
 function check(test,error='请核对输入内容',status=400){if(!test)throw json({error},status)}
-const kinds=['试卷','题库','学生','课时','作业','反馈','成绩']
+const kinds=['试卷','题库','学生','课时','作业','反馈','成绩','错题','备课','反思']
 export default {async fetch(req,{DB}){
  try{
   const url=new URL(req.url), path=url.pathname
@@ -18,9 +18,9 @@ export default {async fetch(req,{DB}){
   const post=req.method==='POST'
   if(post)check(req.headers.get('Origin')===url.origin&&req.headers.get('Content-Type')==='application/json','请求来源无效',403)
   else check(req.method==='GET','方法不可用',405)
-  if(!post&&['/','/teacher-login','/v2','/v2/modules/papers','/questions','/papers'].includes(path)){
+  if(!post&&['/','/teacher-login','/v2','/v2/modules/papers','/questions','/papers','/v2/modules/students','/v2/modules/assignments','/v2/modules/learning','/v2/settings','/v2/account','/lessons','/assessments','/workspace','/calendar','/resources','/v2/modules/finance','/v2/schedule-imports'].includes(path)){
     const nonce=random()
-    return new Response(page.replaceAll('__NONCE__',nonce),{headers:{...headers,'Content-Type':'text/html;charset=utf-8','Content-Security-Policy':"default-src 'none'; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}})
+    return new Response(page.replaceAll('__NONCE__',nonce),{headers:{...headers,'Content-Type':'text/html;charset=utf-8','Content-Security-Policy':"default-src 'none'; connect-src 'self'; img-src 'self' blob:; frame-src blob:; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}})
   }
   const now=Math.floor(Date.now()/1000)
   const token=await digest((req.headers.get('Cookie')||'').match(/(?:^|; *)__Host-zhishi=([a-f0-9]{64})/)?.[1]||'')
@@ -32,7 +32,7 @@ export default {async fetch(req,{DB}){
     check(b&&typeof b==='object')
     return b
   }
-  if(path==='/state')return json({signed:!!session,setup:!(await q('SELECT hash FROM auth WHERE id=1').first()).hash})
+  if(path==='/state')return json({version:'2.0',signed:!!session,setup:!(await q('SELECT hash FROM auth WHERE id=1').first()).hash})
   if(post&&path==='/login'){
     const {password,code}=await body()
     check(typeof password==='string'&&password.length>=12&&password.length<=128,'密码长度应为 12–128 位')
@@ -50,6 +50,18 @@ export default {async fetch(req,{DB}){
     return json({},200,cookie(key,43200))
   }
   check(session,'请重新登录',401)
+  if(post&&path==='/password'){
+    const recent=await q('INSERT INTO attempts VALUES(?,1,?) ON CONFLICT(ip) DO UPDATE SET hits=CASE WHEN until<=? THEN 1 ELSE hits+1 END,until=CASE WHEN until<=? THEN excluded.until ELSE until END RETURNING hits','change:'+token,now+600,now,now).first()
+    check(recent.hits<=6,'操作频繁，请稍后重试',429)
+    const {current,next}=await body()
+    check(typeof current==='string'&&typeof next==='string'&&next.length>=12&&next.length<=128&&current!==next,'新密码需与原密码不同，长度 12–128 位')
+    const a=await q('SELECT salt,hash FROM auth WHERE id=1').first()
+    check(await derive(current,a.salt)===a.hash,'原密码错误',403)
+    const salt=random(), hash=await derive(next,salt)
+    const result=await DB.batch([q('UPDATE auth SET salt=?,hash=? WHERE id=1 AND hash=?',salt,hash,a.hash),q('DELETE FROM sessions')])
+    check(result[0].meta.changes,'请重新登录',401)
+    return json({},200,cookie('',0))
+  }
   if(post&&path==='/logout'){await q('DELETE FROM sessions WHERE token=?',token).run();return json({},200,cookie('',0))}
   if(path==='/list'&&!post){
     const after=Number(url.searchParams.get('after')||0)
@@ -79,10 +91,17 @@ export default {async fetch(req,{DB}){
     check(kinds.includes(kind)&&typeof title==='string'&&title.trim()&&title.length<=5000&&data&&Object.getPrototypeOf(data)===Object.prototype&&JSON.stringify(data).length<16000)
     const old=id?await q('SELECT * FROM records WHERE id=? AND kind=?',id,kind).first():null
     check(!id||old,'记录不存在')
-    if(kinds.indexOf(kind)>2)check(parent&&await q("SELECT id FROM records WHERE id=? AND kind='学生'",parent).first(),'请先选择学生')
+    if(kinds.indexOf(kind)>2&&!['备课','反思'].includes(kind))check(parent&&await q("SELECT id FROM records WHERE id=? AND kind='学生'",parent).first(),'请先选择学生')
     else check(!parent)
+    if(data.fee)check(Number.isFinite(+data.fee)&&Number(data.fee)>=0,'金额错误')
+    if(kind==='错题'&&data.question)check(await q("SELECT id FROM records WHERE id=? AND kind='题库'",data.question).first(),'题目不存在')
+    if(data.paper)check(await q("SELECT id FROM records WHERE id=? AND kind='试卷'",data.paper).first(),'关联试卷不存在')
+    if(kind==='题库')check(Number(data.points)>=0&&Number.isFinite(+data.points),'题目分值无效')
     if(kind==='成绩')check(Number(data.total)>0&&data.score!==''&&Number(data.score)>=0&&Number(data.score)<=Number(data.total),'请核对成绩和满分')
-    if(kind==='课时')check(data.start&&data.end>data.start,'结束时间需晚于开始时间')
+    if(kind==='课时'){
+      check(data.date&&data.start&&data.end>data.start,'结束时间需晚于开始时间')
+      if(data.status!=='已取消')check(!await q("SELECT id FROM records WHERE id<>? AND kind='课时' AND parent=? AND archived=0 AND json_extract(data,'$.date')=? AND COALESCE(json_extract(data,'$.status'),'')<>'已取消' AND json_extract(data,'$.start')<? AND json_extract(data,'$.end')>?",id||0,parent,data.date,data.end,data.start).first(),'该学生此时段已有课时',409)
+    }
     if(data.items){
       check(kind==='试卷'&&Array.isArray(data.items)&&data.items.length<=150&&data.items.every(Number.isSafeInteger))
       if(data.items.length)check((await q("SELECT COUNT(*) n FROM records WHERE kind='题库' AND id IN (SELECT value FROM json_each(?))",JSON.stringify(data.items)).first()).n===data.items.length,'题目缺失或重复')
