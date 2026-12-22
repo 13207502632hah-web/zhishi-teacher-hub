@@ -6,7 +6,7 @@ const dow=s=>'日一二三四五六'[new Date(s).getUTCDay()]
 const lessons=s=>active('课时').filter(x=>x.data.date===s&&(!student||student===x.parent)).sort((a,b)=>a.data.start.localeCompare(b.data.start))
 const openTasks=()=>active('作业').filter(a=>a.data.status==='待完成'&&(!student||a.parent===student)).sort((x,y)=>x.data.date.localeCompare(y.data.date))
 const tile=(k,label,n)=>btn('tab','<span>'+label+'</span><strong>'+n+'</strong>',k)
-const item=(r,action=true)=>'<div class="item line"><div class="grow"><time>'+esc(r.kind==='课时'?r.data.start+' – '+r.data.end:r.data.date)+'</time><b>'+esc(nameOf(r))+' · '+esc(r.title)+'</b><small>'+esc(r.data.status||r.kind)+'</small></div>'+btn('edit','详情',r.id)+(action&&r.kind==='课时'&&r.data.status!=='已取消'?btn('feedback','写反馈',r.id,'action'):'')+'</div>'
+const item=(r,action=true)=>'<div class="item line"><div class="grow"><time>'+esc(r.kind==='课时'?r.data.start+' – '+r.data.end:r.data.date)+'</time><b>'+esc(nameOf(r))+' · '+esc(r.title)+'</b><small>'+esc(r.data.status||r.kind)+(r.data.source&&r.kind==='课时'?' · '+esc(r.data.source):'')+'</small></div>'+btn('edit','详情',r.id)+(action&&r.kind==='课时'&&r.data.status!=='已取消'?btn('feedback','写反馈',r.id,'action'):'')+'</div>'
 function home(){
  const l=lessons(today()).filter(r=>r.data.status!=='已取消'),a=openTasks()
  return '<section class="hero"><div class="line"><div class="grow"><div class="accent">'+today()+'　星期'+dow(today())+'</div><h1>今日教学</h1><p>'+ (l.length?'今天有 '+l.length+' 节课':'今天还没有排课')+'，'+a.filter(x=>x.data.date<today()).length+' 份作业已过期未交。</p></div>'+btn('new','＋ 安排课时','课时')+btn('new','写课堂反馈','反馈')+'</div></section><div class="tiles">'+tile('课表','今日课时',l.length)+tile('作业','待完成作业',a.length)+tile('试卷','试卷总数',active('试卷').length)+tile('题库','题库总数',active('题库').length)+'</div><div class="split"><section class="panel"><div class="line"><h2 class="grow">当天课表</h2>'+btn('tab','周课表','课表')+'</div>'+ (l.map(x=>item(x)).join('')||'<p class="quiet">先添加学生，再安排课时。已排课的学生可直接填写课后反馈。</p>'+btn('new','添加学生','学生'))+'</section><section class="panel"><div class="line"><h2 class="grow">作业跟进</h2>'+btn('new','布置作业','作业')+'</div>'+(a.slice(0,6).map(x=>item(x)).join('')||'<p class="quiet">暂无待完成作业。可以从试卷库选一份试卷布置给学生。</p>')+'</section></div><section class="panel line"><h2 class="grow">常用工具</h2>'+btn('new','上传试卷','试卷')+btn('import','导入题目')+btn('tab','学生名单','学生')+btn('tab','学情与课时','统计')+'</section>'
@@ -14,7 +14,7 @@ function home(){
 function picker(){return '<select id="student" aria-label="筛选学生">'+opts([[0,'全部学生'],...rows.filter(r=>r.kind==='学生').map(r=>[r.id,r.title+(r.archived?'（已归档）':'')])],student)+'</select>'}
 function calendar(){
  const mon=plusDay(day,-((new Date(day).getUTCDay()+6)%7))
- return '<div class="line"><h1 class="grow">周课表</h1>'+picker()+btn('schedule','批量排课')+btn('ics','导出日历')+btn('new','＋ 排课','课时','primary')+'</div><div class="line">'+btn('day','上一周',plusDay(day,-7))+btn('day','今天',today())+btn('day','下一周',plusDay(day,7))+'<input id="datePick" aria-label="指定日期" type="date" value="'+day+'"></div><div class="week">'+Array.from({length:7},(_,i)=>{const d=plusDay(mon,i);return btn('day','周'+dow(d)+'<small>'+d.slice(5)+'</small>'+lessons(d).filter(x=>x.data.status!=='已取消').length+' 节',d,d===day?'on':d===today()?'focus':'')}).join('')+'</div><section class="panel"><h2>'+day+'　星期'+dow(day)+'</h2>'+(lessons(day).map(x=>item(x)).join('')||'当天没有安排课时')+'</section>'
+ return '<div class="line"><h1 class="grow">周课表</h1>'+picker()+btn('schedule','批量排课')+btn('ics','导出日历')+btn('new','＋ 排课','课时','primary')+'</div>'+syncBanner()+'<div class="line">'+btn('day','上一周',plusDay(day,-7))+btn('day','今天',today())+btn('day','下一周',plusDay(day,7))+'<input id="datePick" aria-label="指定日期" type="date" value="'+day+'"></div><div class="week">'+Array.from({length:7},(_,i)=>{const d=plusDay(mon,i);return btn('day','周'+dow(d)+'<small>'+d.slice(5)+'</small>'+lessons(d).filter(x=>x.data.status!=='已取消').length+' 节'+(tentative(d).length?'<small>预排 '+tentative(d).length+'</small>':''),d,d===day?'on':d===today()?'focus':'')}).join('')+'</div><section class="panel"><h2>'+day+'　星期'+dow(day)+'</h2>'+(lessons(day).map(x=>item(x)).join('')||'当天没有安排课时')+'</section>'+pendingCards()
 }
 function stats(){
  const a=rows.filter(r=>!r.archived&&(!student||r.parent===student)&&r.data.date?.startsWith(month))
@@ -94,6 +94,7 @@ async function run(fn){
 }
 async function load(){
  let all=[],chunk
+ if(!helper)syncInfo=await api('schedule-status')
  do{chunk=await api('list?after='+(all.at(-1)?.id||0));all.push(...chunk)}while(chunk.length===40)
  rows=all.reverse()
  selection=new Set([...selection].filter(id=>byId(id)&&!byId(id).archived))
@@ -294,6 +295,7 @@ async function more(act,id,r){
  case 'polish':polish();break
  case 'downloadChecked':download(r.data.file,await attachment(r),'application/octet-stream');break
  case 'more':limit+=40;list();break
+ case 'syncRefresh':await pollSchedule(true);break
  case 'day':day=id;render();break
  case 'key':$('sheet').innerHTML='<div class="noprint line">'+btn('back','返回')+btn('print','学生版',id)+btn('paper','打印 / 存为 PDF')+'</div><h2>'+esc(r.title)+' · 参考答案</h2>'+r.data.items.map((qid,i)=>'<article><b>'+(i+1)+'. </b>'+esc(byId(qid).data.answer||'未填写')+'</article>').join('');break
  case 'new':edit(null,null,id,id==='课时'?{date:kind==='课表'?day:today(),parent:student}:{});break
@@ -637,6 +639,37 @@ async function scan(r){
  await importForm('import');$('actionForm').elements.raw.value=results.join('\n');$('actionForm').elements.source.value=label
  }finally{await worker?.terminate();await pdf?.destroy();bitmap?.close()}
  })
+}
+
+
+let syncInfo={},refreshing=false
+const syncTime=n=>n?new Date(n*1000).toLocaleString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'}):'尚未连接'
+function syncBanner(){
+ const s=syncInfo
+ if(!s.time)return '<div class="line item"><span class="grow">等待桌面 Excel 同步</span>'+btn('syncRefresh','刷新课表')+'</div>'
+ const stale=Date.now()-s.lastSeen*1000>45*60000
+ return '<section class="panel titlebar"><div class="line"><b class="grow">Excel 自动同步 · '+(stale?'等待电脑连接':'已连接')+'</b>'+btn('syncRefresh','刷新课表')+'</div><small>最近同步 '+syncTime(s.lastSeen)+' · 自 '+esc(s.since)+' 起</small><details><summary>最近变更 · 新增 '+s.created+'，调整 '+s.changed+'，归档 '+s.archived+'，保留待核对 '+s.conflicts.length+'</summary><p>总课表为主，本周手填内容优先。标有问号或预排的安排单独列出，不计入课时。网站手工更新过的课时优先保留。</p>'+s.conflicts.map(x=>'<p>'+esc(x)+'</p>').join('')+'</details></section>'
+}
+function tentative(d){
+ return student?[]:(syncInfo.pending||[]).filter(x=>x.date===d)
+}
+function pendingCards(){
+ const p=tentative(day)
+ return p.length?'<section class="panel"><h2>待确认 · 不计入课时</h2>'+p.map(x=>'<div class="item line"><time>'+esc(x.start+' – '+x.end)+'</time><b>'+esc(x.name)+'</b><small>'+esc(x.source)+'</small></div>').join('')+'</section>':''
+}
+async function pollSchedule(force=false){
+ if(refreshing||helper||$('dlg').open||!$('app').querySelector('nav')||!['课表','首页','课时'].includes(kind)||document.hidden)return
+ refreshing=true
+ try{
+  const s=await api('schedule-status')
+  if($('dlg').open||!['课表','首页','课时'].includes(kind))return
+  if(force||s.time!==syncInfo.time){await load();if(force)note('课表已刷新')}
+  else if(s.lastSeen!==syncInfo.lastSeen){syncInfo=s;if(kind==='课表')render()}
+ }catch{if(force)note('刷新失败，请检查网络')}finally{refreshing=false}
+}
+if(typeof window!=='undefined'&&document.visibilityState!=='prerender'){
+ window.setInterval(()=>pollSchedule(),20000)
+ window.addEventListener('focus',()=>pollSchedule())
 }
 
 run(init)
