@@ -158,6 +158,26 @@ assert.equal((await (await mini('assignments')).json()).assignments.length,1)
 assert.equal((await mini('portal?studentId=999')).status,403)
 await save('/mini-admin',{uid:'one'})
 assert.equal((await mini('me')).status,401)
+const device=crypto.randomUUID().replaceAll('-','').repeat(2)
+db.prepare("INSERT INTO excel_device(id,credential) VALUES(1,?)").run(Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(device))).toString('hex'))
+const day='2026-12-23'
+const row={key:day+'-E',name:'学生甲',date:day,start:'10:00',end:'12:00',flag:'',source:'总课表!E1294'}
+const keep={...row,name:'学生乙',key:day+'-F',start:'13:00',end:'15:00'}
+const pending={...row,name:'预排',key:day+'-G',flag:'待确认'}
+async function feed(items,status=200){
+ const response=await req('/schedule-feed',{method:'POST',headers:{Authorization:'Bearer '+device},body:JSON.stringify({mode:'both',since:'2026-12-21',issues:[],items})})
+ const result=await response.json()
+ assert.equal(response.status,status,JSON.stringify(result));return result
+}
+assert.equal((await feed([row,keep,pending])).created,2)
+assert.equal((await feed([row,keep,pending])).unchanged,true)
+assert.equal((await feed([{...row,start:'10:15'},keep,pending])).changed,1)
+assert.equal((await feed([keep])).archived,1)
+assert.equal((await feed([row,keep])).changed,1)
+await feed([],400)
+db.prepare("UPDATE records SET rev=rev+1 WHERE fingerprint LIKE 'excel:%-E:%'").run()
+assert.equal((await feed([keep])).conflicts,1)
+await load();changePage('课表');assert.match(d.querySelector('main').textContent,/Excel 自动同步/)
 await save('/password',{current:password,next:crypto.randomUUID()})
 assert.equal((await req('/list')).status,401)
 console.log('PASS UI and API integration')
