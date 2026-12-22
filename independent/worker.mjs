@@ -9,7 +9,7 @@ async function derive(password,salt){
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'}
 const json=(x,status=200,h={})=>Response.json(x,{status,headers:{...headers,...h}})
 function check(test,error='请核对输入内容',status=400){if(!test)throw json({error},status)}
-const kinds=['试卷','题库','学生','课时','作业','反馈','成绩','错题','备课','反思']
+const kinds=['试卷','题库','学生','课时','作业','反馈','成绩','错题','备课','反思','收款']
 export default {async fetch(req,{DB}){
  try{
   const url=new URL(req.url), path=url.pathname
@@ -32,7 +32,7 @@ export default {async fetch(req,{DB}){
     check(b&&typeof b==='object')
     return b
   }
-  if(path==='/state')return json({version:'2.0',signed:!!session,setup:!(await q('SELECT hash FROM auth WHERE id=1').first()).hash})
+  if(path==='/state')return json({version:'2.1',signed:!!session,setup:!(await q('SELECT hash FROM auth WHERE id=1').first()).hash})
   if(post&&path==='/login'){
     const {password,code}=await body()
     check(typeof password==='string'&&password.length>=12&&password.length<=128,'密码长度应为 12–128 位')
@@ -93,7 +93,13 @@ export default {async fetch(req,{DB}){
     check(!id||old,'记录不存在')
     if(kinds.indexOf(kind)>2&&!['备课','反思'].includes(kind))check(parent&&await q("SELECT id FROM records WHERE id=? AND kind='学生'",parent).first(),'请先选择学生')
     else check(!parent)
-    if(data.fee)check(Number.isFinite(+data.fee)&&Number(data.fee)>=0,'金额错误')
+    if(data.fee)check(/^\d{1,8}(\.\d{1,2})?$/.test(data.fee),'请填写最多两位小数的课费')
+    if(kind==='收款')check(/^\d{4}-(0[1-9]|1[0-2])$/.test(data.period)&&/^\d{1,8}(\.\d{1,2})?$/.test(data.amount)&&+data.amount>0&&['收款','退款'].includes(data.method)&&data.date,'请核对登记日期、结算月份和金额')
+    if(kind==='成绩'&&data.assignment){
+      check(await q("SELECT id FROM records WHERE kind='作业' AND id=? AND parent=? AND json_extract(data,'$.paper')=?",data.assignment,parent,String(data.paper)).first(),'关联作业、学生或试卷不一致')
+      check(!await q("SELECT id FROM records WHERE kind='成绩' AND archived=0 AND id<>? AND json_extract(data,'$.assignment')=?",id||0,data.assignment).first(),'此作业已有批改成绩，请刷新后再操作',409)
+    }
+    if(kind==='作业'&&old&&(old.parent!==parent||String(JSON.parse(old.data).paper||'')!==String(data.paper||'')))check(!await q("SELECT id FROM records WHERE kind='成绩' AND json_extract(data,'$.assignment')=?",id).first(),'本次批改已关联成绩，请新建作业',409)
     if(kind==='错题'&&data.question)check(await q("SELECT id FROM records WHERE id=? AND kind='题库'",data.question).first(),'题目不存在')
     if(data.paper)check(await q("SELECT id FROM records WHERE id=? AND kind='试卷'",data.paper).first(),'关联试卷不存在')
     if(kind==='题库')check(Number(data.points)>=0&&Number.isFinite(+data.points),'题目分值无效')
