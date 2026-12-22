@@ -10,3 +10,5 @@ database_id = "6748adc6-c068-458f-94da-c03eca4caa4f"
 type = "Text"
 globs = ["**/*.html", "**/*.txt"]
 fallthrough = true
+[ai]
+binding = "AI"
