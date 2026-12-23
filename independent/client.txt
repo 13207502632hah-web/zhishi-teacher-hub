@@ -6,15 +6,15 @@ const dow=s=>'日一二三四五六'[new Date(s).getUTCDay()]
 const lessons=s=>active('课时').filter(x=>x.data.date===s&&(!student||student===x.parent)).sort((a,b)=>a.data.start.localeCompare(b.data.start))
 const openTasks=()=>active('作业').filter(a=>a.data.status==='待完成'&&(!student||a.parent===student)).sort((x,y)=>x.data.date.localeCompare(y.data.date))
 const tile=(k,label,n)=>btn('tab','<span>'+label+'</span><strong>'+n+'</strong>',k)
-const item=(r,action=true)=>'<div class="item line"><div class="grow"><time>'+esc(r.kind==='课时'?r.data.start+' – '+r.data.end:r.data.date)+'</time><b>'+esc(nameOf(r))+' · '+esc(r.title)+'</b><small>'+esc(r.data.status||r.kind)+(r.data.source&&r.kind==='课时'?' · '+esc(r.data.source):'')+'</small></div>'+btn('edit','详情',r.id)+(action&&r.kind==='课时'&&r.data.status!=='已取消'?btn('feedback','写反馈',r.id,'action'):'')+'</div>'
+const item=(r,action=true)=>'<div class="item line"><div class="grow"><time>'+esc(r.kind==='课时'?r.data.start+' – '+r.data.end:r.data.date)+'</time><b>'+esc(nameOf(r))+' · '+esc(r.title)+'</b><small>'+esc(r.data.status||r.kind)+(r.data.source&&r.kind==='课时'?' · '+esc(r.data.source):'')+'</small></div>'+(r.kind==='课时'?btn('room','课堂',r.id)+moveButton(r):'')+btn('edit','详情',r.id)+(action&&r.kind==='课时'&&r.data.status!=='已取消'?btn('feedback','写反馈',r.id,'action'):'')+'</div>'
 function home(){
  const l=lessons(today()).filter(r=>r.data.status!=='已取消'),a=openTasks()
- return '<section class="hero"><div class="line"><div class="grow"><div class="accent">'+today()+'　星期'+dow(today())+'</div><h1>今日教学</h1><p>'+ (l.length?'今天有 '+l.length+' 节课':'今天还没有排课')+'，'+a.filter(x=>x.data.date<today()).length+' 份作业已过期未交。</p></div>'+btn('new','＋ 安排课时','课时')+btn('new','写课堂反馈','反馈')+'</div></section><div class="tiles">'+tile('课表','今日课时',l.length)+tile('作业','待完成作业',a.length)+tile('试卷','试卷总数',active('试卷').length)+tile('题库','题库总数',active('题库').length)+'</div><div class="split"><section class="panel"><div class="line"><h2 class="grow">当天课表</h2>'+btn('tab','周课表','课表')+'</div>'+ (l.map(x=>item(x)).join('')||'<p class="quiet">先添加学生，再安排课时。已排课的学生可直接填写课后反馈。</p>'+btn('new','添加学生','学生'))+'</section><section class="panel"><div class="line"><h2 class="grow">作业跟进</h2>'+btn('new','布置作业','作业')+'</div>'+(a.slice(0,6).map(x=>item(x)).join('')||'<p class="quiet">暂无待完成作业。可以从试卷库选一份试卷布置给学生。</p>')+'</section></div><section class="panel line"><h2 class="grow">常用工具</h2>'+btn('new','上传试卷','试卷')+btn('import','导入题目')+btn('tab','学生名单','学生')+btn('tab','学情与课时','统计')+'</section>'
+ return '<section class="hero"><div class="line"><div class="grow"><div class="accent">'+today()+'　星期'+dow(today())+'</div><h1>今日教学</h1><p>'+ (l.length?'今天有 '+l.length+' 节课':'今天还没有排课')+'，'+a.filter(x=>x.data.date<today()).length+' 份作业已过期未交。</p></div>'+btn('new','＋ 安排课时','课时')+btn('new','写课堂反馈','反馈')+'</div><div class="quick">'+btn('tab','教学助手','助手')+btn('review','错题复习')+btn('topics','知识树')+btn('bulk','批量上传')+'</div></section><div class="tiles">'+tile('课表','今日课时',l.length)+tile('作业','待完成作业',a.length)+tile('试卷','试卷总数',active('试卷').length)+tile('题库','题库总数',active('题库').length)+'</div><div class="split"><section class="panel"><div class="line"><h2 class="grow">当天课表</h2>'+btn('tab','周课表','课表')+'</div>'+ (l.map(x=>item(x)).join('')||'<p class="quiet">先添加学生，再安排课时。已排课的学生可直接填写课后反馈。</p>'+btn('new','添加学生','学生'))+'</section><section class="panel"><div class="line"><h2 class="grow">作业跟进</h2>'+btn('new','布置作业','作业')+'</div>'+(a.slice(0,6).map(x=>item(x)).join('')||'<p class="quiet">暂无待完成作业。可以从试卷库选一份试卷布置给学生。</p>')+'</section></div><section class="panel line"><h2 class="grow">常用工具</h2>'+btn('new','上传试卷','试卷')+btn('import','导入题目')+btn('tab','学生名单','学生')+btn('tab','学情与课时','统计')+'</section>'
 }
 function picker(){return '<select id="student" aria-label="筛选学生">'+opts([[0,'全部学生'],...rows.filter(r=>r.kind==='学生').map(r=>[r.id,r.title+(r.archived?'（已归档）':'')])],student)+'</select>'}
 function calendar(){
  const mon=plusDay(day,-((new Date(day).getUTCDay()+6)%7))
- return '<div class="line"><h1 class="grow">周课表</h1>'+picker()+btn('schedule','批量排课')+btn('ics','导出日历')+btn('new','＋ 排课','课时','primary')+'</div>'+syncBanner()+'<div class="line">'+btn('day','上一周',plusDay(day,-7))+btn('day','今天',today())+btn('day','下一周',plusDay(day,7))+'<input id="datePick" aria-label="指定日期" type="date" value="'+day+'"></div><div class="week">'+Array.from({length:7},(_,i)=>{const d=plusDay(mon,i);return btn('day','周'+dow(d)+'<small>'+d.slice(5)+'</small>'+lessons(d).filter(x=>x.data.status!=='已取消').length+' 节'+(tentative(d).length?'<small>预排 '+tentative(d).length+'</small>':''),d,d===day?'on':d===today()?'focus':'')}).join('')+'</div><section class="panel"><h2>'+day+'　星期'+dow(day)+'</h2>'+(lessons(day).map(x=>item(x)).join('')||'当天没有安排课时')+'</section>'+pendingCards()
+ return '<div class="line"><h1 class="grow">周课表</h1>'+picker()+btn('slots','查找空档')+btn('schedule','批量排课')+btn('ics','导出日历')+btn('new','＋ 排课','课时','primary')+'</div>'+syncBanner()+'<div class="line">'+btn('day','上一周',plusDay(day,-7))+btn('day','今天',today())+btn('day','下一周',plusDay(day,7))+'<input id="datePick" aria-label="指定日期" type="date" value="'+day+'"></div><div class="week">'+Array.from({length:7},(_,i)=>{const d=plusDay(mon,i);return btn('day','周'+dow(d)+'<small>'+d.slice(5)+'</small>'+lessons(d).filter(x=>x.data.status!=='已取消').length+' 节'+(tentative(d).length?'<small>预排 '+tentative(d).length+'</small>':''),d,d===day?'on':d===today()?'focus':'')}).join('')+'</div><section class="panel"><h2>'+day+'　星期'+dow(day)+'</h2>'+(lessons(day).map(x=>item(x)).join('')||'当天没有安排课时')+'</section>'+pendingCards()
 }
 function stats(){
  const a=rows.filter(r=>!r.archived&&(!student||r.parent===student)&&r.data.date?.startsWith(month))
@@ -26,12 +26,12 @@ function stats(){
  return '<div class="line titlebar"><h1 class="grow">学情与课时</h1>'+picker()+'<input id="month" type="month" aria-label="统计月份" value="'+month+'">'+(student?btn('report','生成月度反馈',student,'action'):'')+btn('csv','导出本月明细')+'</div><div class="tiles">'+tile('课时','已完成课时',hours.toFixed(1)+' 小时')+tile('作业','已交或订正',w.filter(r=>['已订正','已提交'].includes(r.data.status)).length+' / '+w.length)+tile('成绩','平均得分率',g.length?(g.reduce((s,r)=>s+rate(r),0)/g.length).toFixed(1)+'%':'—')+tile('反馈','课堂反馈',a.filter(r=>r.kind==='反馈').length)+'</div><div class="split"><div class="panel"><h2>成绩记录 · 按考试日期</h2>'+(g.map(r=>'<div class="item">'+esc(r.data.date+' · '+nameOf(r)+' · '+r.title)+'<b>　'+esc(r.data.score)+' / '+esc(r.data.total)+'</b><meter max="100" value="'+rate(r)+'"></meter><small>'+esc(r.data.note)+'</small></div>').join('')||'暂无成绩')+'</div><div class="panel"><h2>待复习错题 · '+mistakes.length+'</h2>'+mistakes.map(r=>item(r,false)).join('')+'<h2>课时核对</h2><p>已完成 '+l.length+' 节，课费合计 ¥ '+money.toFixed(2)+'。</p><small>仅合计已完成课时的单节费用，未填按 0 计算。作业按截止日期统计。</small>'+l.map(r=>item(r,false)).join('')+'</div></div>'
 }
 function settings(){
- return '<h1>设置与数据</h1><div class="line toolbar">'+btn('helpers','助教管理')+btn('wxadmin','微信学习端')+'</div><section class="split"><div class="panel"><h2>账号安全</h2><p>修改教师密码后，所有设备都需重新登录。</p>'+btn('password','修改密码')+'</div><div class="panel"><h2>数据导出</h2><p>包含归档及学生个人记录，请妥善保管。原卷附件请另行下载。</p>'+btn('json','导出记录 JSON')+'</div></section>'
+ return '<h1>设置与数据</h1><div class="line toolbar">'+btn('helpers','助教管理')+btn('wxadmin','微信学习端')+'</div><section class="split"><div class="panel"><h2>账号安全</h2><p>修改教师密码后，所有设备都需重新登录。</p>'+btn('password','修改密码')+'</div><div class="panel"><h2>数据导出</h2><p>3.0 · 编辑或归档前自动保留最近 10 个版本，在记录卡片点「历史」恢复内容。导出包含归档及学生个人记录，请妥善保管。原卷附件请另行下载。</p>'+btn('json','导出记录 JSON')+'</div></section>'
 }
 function nav(){
  if(helper)return '<header><nav><b>知师研室</b>助教 · '+(helper==='read'?'只读题库':'新增题目')+btn('logout','退出','','push')+'</nav></header>'
  const group=kind==='收款'?'结算':teaching.includes(kind)?'学生':prep.includes(kind)?'备课':kind
- return '<header><nav><b class="brand">知师研室</b>'+[['首页','今日'],['备课','备课'],['课表','课表'],['试卷','试卷库'],['题库','题库组卷'],['学生','教学记录'],['统计','学情'],['结算','结算'],['设置','设置']].map(([k,v])=>btn('tab',v,k,group===k?'on':'')).join('')+btn('logout','退出','','push')+'</nav></header>'
+ return '<header><nav><b class="brand">知师研室</b>'+[['首页','今日'],['备课','备课'],['课表','课表'],['试卷','试卷库'],['题库','题库组卷'],['学生','教学记录'],['统计','学情'],['结算','结算'],['助手','教学助手'],['设置','设置']].map(([k,v])=>btn('tab',v,k,group===k?'on':'')).join('')+btn('logout','退出','','push')+'</nav></header>'
 }
 function changePage(k){
  kind=k;arch=0;filterStatus='';search='';grade='';limit=40
@@ -42,7 +42,7 @@ function changePage(k){
 function render(){
  if(helper)kind='题库'
  if(!types.includes(kind)){
- $('app').innerHTML=nav()+'<main>'+({'首页':home,'课表':calendar,'统计':stats,'结算':finance,'设置':settings}[kind]||home)()+'</main>'
+ $('app').innerHTML=nav()+'<main>'+({'助手':assistantPage,'首页':home,'课表':calendar,'统计':stats,'结算':finance,'设置':settings}[kind]||home)()+'</main>'
  if($('student'))$('student').onchange=e=>{student=+e.target.value;render()}
  if($('datePick'))$('datePick').onchange=e=>{if(e.target.value){day=e.target.value;render()}}
  if($('month'))$('month').onchange=e=>{if(e.target.value){month=e.target.value;render()}}
@@ -72,7 +72,7 @@ const fields={
 '备课':'date 日期 date;grade 年级;topic 知识点;note 教学目标与重难点 *;plan 课堂安排 *;work 练习与作业 *',
 '反思':'date 日期 date;note 课堂观察 *;plan 改进计划 *;status 状态 待落实/已落实'
 }
-fields['收款']='date 登记日期 date;period 结算月份 month;method 类型 收款/退款;amount 金额（元） number;note 备注 *'
+fields['收款']='date 登记日期 date;period 结算月份 month;method 类型 收款/退款;amount 金额（元） number;hours 购退小时数（可选）;note 备注 *'
 const types=Object.keys(fields), teaching=[...types.slice(2,8),'收款'],prep=['备课','反思']
 const specs=k=>fields[k].split(';').map(s=>s.split(' '))
 const byId=id=>rows.find(r=>r.id===+id)
@@ -113,7 +113,7 @@ function renderRecords(){
  const teachingView=teaching.includes(kind)
  $('app').innerHTML=nav()+'<main>'+
  '<div class="line"><div class="grow"><div class="accent">'+(teachingView?'学生档案':kind==='试卷'?'教学资料':'选题组卷')+'</div><h1>'+kind+(kind==='学生'?'名单':kind==='试卷'?'库':'')+'</h1></div>'+
- (kind==='题库'?btn('build','组卷','', 'build'):'')+btn('add',kind==='试卷'?'＋ 上传试卷':'＋ 新增'+(kind==='题库'?'题目':kind),'','primary')+'</div>'+
+ (!helper&&kind==='题库'?btn('topics','知识树')+btn('review','智能组卷'):kind==='试卷'?btn('bulk','批量上传'):kind==='错题'?btn('review','复习计划'):'')+(kind==='题库'?btn('build','组卷','', 'build'):'')+btn('add',kind==='试卷'?'＋ 上传试卷':'＋ 新增'+(kind==='题库'?'题目':kind),'','primary')+'</div>'+
  (teachingView?'<div class="tabs">'+teaching.filter(k=>k!=='收款').map(k=>btn('tab',k,k,k===kind?'on':'')).join('')+'</div>':'')+
  '<div class="line bar"><input id="query" class="grow" placeholder="搜索标题、知识点或内容" aria-label="搜索">'+
  (teachingView?'<select id="student" aria-label="筛选学生">'+opts([[0,'全部学生'],...rows.filter(r=>r.kind==='学生').map(r=>[r.id,r.title+(r.archived?'（已归档）':'')])],student)+'</select>':
@@ -139,7 +139,7 @@ function list(){
  $('cards').innerHTML=found.slice(0,limit).map(r=>{
  const d=r.data,i=r.id
  const tags=[byId(d.paper)?.title,byId(r.parent)?.title,d.grade,d.year,d.region,d.exam,d.type,d.topic,d.date,d.start&&d.start+'–'+d.end,d.status,d.score&&d.score+' / '+d.total,d.items?.length&&d.items.length+' 题',d.file].filter(Boolean).map(v=>'<span class="tag">'+esc(v)+'</span>').join(' ')
- return '<section class="card"><div class="line">'+(kind==='题库'&&!arch?'<input aria-label="选择题目" type="checkbox" data-id="'+i+'" '+(selection.has(i)?'checked':'')+'>':'')+'<h3 class="grow">'+esc(r.title)+'</h3>'+(!arch&&['作业','反馈','课时','成绩'].includes(kind)?btn('wxshare','微信发布',i):'')+btn('edit','编辑',i)+btn('archive',arch?'恢复':'归档',i)+'</div><div class="line">'+tags+
+ return '<section class="card"><div class="line">'+(kind==='题库'&&!arch?'<input aria-label="选择题目" type="checkbox" data-id="'+i+'" '+(selection.has(i)?'checked':'')+'>':'')+'<h3 class="grow">'+esc(r.title)+'</h3>'+(!arch&&['作业','反馈','课时','成绩'].includes(kind)?btn('wxshare','微信发布',i):'')+(!helper&&r.rev>1?btn('history','历史',i):'')+btn('edit','编辑',i)+btn('archive',arch?'恢复':'归档',i)+'</div><div class="line">'+tags+
  (d.file?btn('downloadChecked','下载原卷',i):'')+(d.items?.length?btn('print','预览与打印',i):'')+(kind==='学生'?btn('student','查看课时',i):'')+(!arch?extra(r):'')+(kind==='反馈'?btn('copy','复制反馈',i):'')+'</div><details><summary>查看详情</summary><pre>'+esc(desc(r))+'</pre></details></section>'
  }).join('')||'<div class="empty"><h2>'+(arch?'暂无归档':q||rows.some(r=>r.kind===kind&&!r.archived)?'没有符合条件的记录':'还没有'+(kind==='题库'?'题目':kind))+'</h2><span class="muted">'+(arch?'归档后可在这里恢复。':kind==='试卷'?'上传原卷，或在题库中选择题目生成试卷。':'使用右上角按钮开始记录。')+'</span></div>'
  if(helper){
@@ -160,7 +160,7 @@ function edit(r,items,target,initial={}){
  (['作业','成绩'].includes(k)?'<label>关联试卷<select name="paper">'+opts([['','未关联'],...rows.filter(a=>a.kind==='试卷'&&(!a.archived||a.id===+d.paper)).map(a=>[a.id,a.title])],d.paper||'')+'</select></label>':'')+
  '<div class="twocol">'+specs(k).map(([key,l,t])=>field(key,l,t,d[key]??(t==='date'?today():key==='total'?100:key==='points'?2:''))).join('')+'</div>'+
  (items?'<p>按勾选顺序排列，共 '+items.length+' 题。打印时使用题库最新内容。</p>':'')+
- '<p id="err" class="err"></p><div class="line sticky">'+btn('cancel','取消')+(k==='反馈'?btn('polish','AI 润色'):'')+'<button class="primary push">保存</button></div></form>'
+ '<p id="err" class="err"></p><div class="line sticky">'+btn('cancel','取消')+(k==='反馈'?btn('voice','语音录入')+btn('polish','AI 润色'):'')+'<button class="primary push">保存</button></div></form>'
  $('dlg').showModal()
  if($('upload'))$('upload').onchange=e=>{const f=e.target.files[0];if(f&&!$('edit').elements.title.value)$('edit').elements.title.value=f.name.replace(/\.[^.]+$/,'')}
  $('edit').onsubmit=e=>{
@@ -168,6 +168,11 @@ function edit(r,items,target,initial={}){
  const save=e.submitter||e.target.querySelector('button.primary');save.disabled=true
  run(async()=>{
  const {title,parent,...data}=Object.fromEntries(new FormData(e.target))
+ if(k==='课时'&&d.source)data.source=d.source
+ if(k==='课时'&&data.status!=='已取消'){
+ const busy=overlaps(data,r?.id)
+ if(busy.length&&!confirm('以下时段重叠，确认并行排课？\n'+busy.join('\n')))return
+ }
  if(k==='成绩'&&d.assignment){data.assignment=d.assignment;data.marking=d.marking;data.remark=d.remark;data.missed=d.missed}
  if(k==='错题'&&d.question)data.question=d.question
  if(data.fee&&(!Number.isFinite(+data.fee)||+data.fee<0))throw Error('请核对课费金额')
@@ -199,7 +204,7 @@ function preview(r,answers=false){
 }
 document.addEventListener('change',e=>{if(e.target.type==='checkbox'&&e.target.dataset.id){const id=+e.target.dataset.id;e.target.checked?selection.add(id):selection.delete(id);list()}})
 document.addEventListener('click',e=>run(async()=>{
- const {act,id}=e.target.dataset,r=byId(id)
+ const {act,id}=e.target.closest?.('[data-act]')?.dataset||{},r=byId(id)
  switch(act){
  case 'logout':await api('logout',{});location.reload();break
  case 'tab':changePage(id);break
@@ -213,7 +218,7 @@ document.addEventListener('click',e=>run(async()=>{
  case 'build':basket();break
  case 'print':case 'answers':preview(r,act==='answers');break
  case 'paper':window.print();break
- default:if(act)await more(act,id,r)
+ default:if(act&&!helper&&Object.hasOwn(v3,act))return v3[act](r,id);if(act)await more(act,id,r)
  case 'back':$('sheet').innerHTML='';$('app').hidden=false;break
  }
 }))
@@ -222,9 +227,9 @@ function extra(r){
  const b=(a,t)=>btn(a,t,r.id,'action')
  switch(r.kind){
  case '试卷':return (r.data.file&&/\.(png|jpe?g|pdf)$/i.test(r.data.file)?b('view','预览')+b('ocr','识别'):'')+(r.data.file&&/\.docx$/i.test(r.data.file)?b('split','拆题'):'')+b('batchAssign','批量布置')+b('assign','布置作业')+b('score','录入成绩')
- case '课时':return r.data.status==='已取消'?'':(r.data.status!=='已完成'?b('done','完成课时'):'')+b('feedback','写反馈')+b('assign','留作业')
+ case '课时':return btn('room','课堂',r.id)+moveButton(r)+(r.data.status==='已取消'?'':(r.data.status!=='已完成'?b('done','完成课时'):'')+b('feedback','写反馈')+b('assign','留作业'))
  case '作业':return (byId(r.data.paper)?.data.items?.length?b('mark',active('成绩').some(a=>a.data.assignment===r.id)?'复核批改':'批改'):'')+(r.data.status==='待完成'?b('done','已提交'):r.data.status==='已提交'?b('done','已订正'):'')+b('score','录入成绩')
- case '学生':return b('report','月度反馈')+b('studentStats','学情')+b('lesson','排课')
+ case '学生':return b('profile','成长档案')+b('report','月度反馈')+b('studentStats','学情')+b('lesson','排课')
  case '成绩':if(r.data.missed?.length)return b('mistakes','导入失分题');return b('wrong','登记错题')
  case '题库':return b('wrong','登记错题')
  case '备课':return b('fromPrep','安排课时')
@@ -436,7 +441,7 @@ function finance(){
  }).join('')
  return '<div class="line titlebar"><h1 class="grow">课时结算</h1>'+picker()+'<input id="month" type="month" value="'+month+'" aria-label="结算月份">'+btn('receive','登记收退款',student,'primary')+btn('ledgerCSV','导出对账表')+'</div><div class="tiles"><div class="panel"><small>完成课时</small><h2>'+l.length+' 节</h2></div>'+line('已填课费合计',due)+line('实收减退款',paid)+line(due>=paid?'未收金额':'多收金额',Math.abs(due-paid))+'</div>'+
  (missing?'<p class="warn">'+missing+' 节课未填课费，应收和差额暂不完整。</p>':'')+
- '<section class="panel"><h2>按学生核对</h2><p class="muted">按课时所属月核对。登记只用于记账，不发起扣款或转账。</p>'+(details||'本月暂无已完成课时或收退款。')+'</section><section class="panel"><div class="line"><h2 class="grow">本期流水</h2>'+btn('tab','全部流水与归档','收款')+'</div>'+receipts.map(r=>'<div class="item line"><div class="grow">'+esc(r.data.date+' · '+nameOf(r)+' · '+r.data.method+' ¥ '+r.data.amount+' '+r.data.note)+'</div>'+btn('edit','编辑',r.id)+'</div>').join('')+'</section>'
+ balances()+'<section class="panel"><h2>按学生核对</h2><p class="muted">按课时所属月核对。登记只用于记账，不发起扣款或转账。</p>'+(details||'本月暂无已完成课时或收退款。')+'</section><section class="panel"><div class="line"><h2 class="grow">本期流水</h2>'+btn('tab','全部流水与归档','收款')+'</div>'+receipts.map(r=>'<div class="item line"><div class="grow">'+esc(r.data.date+' · '+nameOf(r)+' · '+r.data.method+' ¥ '+r.data.amount+' '+r.data.note)+'</div>'+btn('edit','编辑',r.id)+'</div>').join('')+'</section>'
 }
 function bill(id){
  const {l,receipts,due,paid,missing}=ledger(id)
@@ -556,8 +561,12 @@ async function wxAdmin(){
  })
 }
 async function shareMini(r){
- if(!confirm('将此记录发布给 '+nameOf(r)+' 已绑定的学生及家长？修改或归档后自动撤回。'))return
- await api('mini-admin',{record:r.id,rev:r.rev,publish:true});note('已发布，可在设置的微信学习端中撤回')
+ const {members,ready}=await api('mini-admin')
+ const count=members.filter(m=>m.enabled&&m.student===r.parent).length,d=r.data
+ const content=({课时:[d.date,d.start],反馈:[d.note,d.weak,d.work],作业:[d.date,d.status,d.note],成绩:[d.score+' / '+d.total]})[r.kind]
+ modal('微信发布预览 · '+nameOf(r),'<p>当前绑定 '+count+' 个账号。新绑定账号也可查看，修改或归档后自动撤回。</p><h3>'+esc(r.title)+'</h3><pre>'+esc(content.filter(Boolean).join('\\n'))+'</pre>'+(!ready?'微信登录尚未启用。':!count?'请先在设置批准绑定。':''),ready&&count?'确认发布':'',async()=>{
+ await api('mini-admin',{record:r.id,rev:r.rev,publish:true});$('dlg').close();note('已发布，可在微信学习端管理中撤回')
+ })
 }
 async function largeFile(f,title,data){
  const batch=crypto.randomUUID()
@@ -670,6 +679,188 @@ async function pollSchedule(force=false){
 if(typeof window!=='undefined'&&document.visibilityState!=='prerender'){
  window.setInterval(()=>pollSchedule(),20000)
  window.addEventListener('focus',()=>pollSchedule())
+}
+
+
+const moveButton=r=>r.data.status==='已完成'?'':btn('move',r.data.status==='已取消'?'补课':'调课',r.id)
+const mins=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5))
+const hh=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
+function occupied(date,skip){
+ return active('课时').filter(x=>x.id!==skip&&x.data.date===date&&x.data.status!=='已取消').map(x=>({...x.data,name:nameOf(x)}))
+ .concat((syncInfo.pending||[]).filter(x=>x.date===date).map(x=>({...x,name:'预排 '+x.name})))
+}
+function overlaps(d,skip){
+ return occupied(d.date,skip).filter(x=>x.start<d.end&&d.start<x.end).map(x=>x.start+'–'+x.end+' '+x.name)
+}
+function slots(date,duration,skip){
+ let out=[],cursor=480
+ const busy=occupied(date,skip).sort((a,b)=>a.start.localeCompare(b.start))
+ for(const x of [...busy,{start:'22:00',end:'22:00'}]){
+ const end=Math.min(1320,mins(x.start))
+ if(end-cursor>=duration)out.push([hh(cursor),hh(end)])
+ cursor=Math.max(cursor,mins(x.end))
+ }
+ return out
+}
+function findTime(r){
+ const moving=r?.data.status==='已安排',duration=r?mins(r.data.end)-mins(r.data.start):60
+ modal(!r?'未来七天空档':(moving?'调课 · ':'补课 · ')+nameOf(r),
+ '<p>每天 08:00–22:00，排除全部学生课时和预排。点击空档后可微调。'+(r?'原课 '+esc(r.data.date+' '+r.data.start)+'。'+(moving?'保存后替换原时段，Excel 需另行调整。':'保留取消记录，另建补课。'):'')+'</p><div class="twocol"><label>起始日<input id="sinceDay" type="date" value="'+(r?today():day)+'"></label><label>分钟<input type="number" id="spanMin" min="1" max="840" value="'+duration+'"></label></div><div id="gaps"></div>')
+ function refresh(){
+ const start=$('sinceDay').value,n=+$('spanMin').value
+ if(!start||!Number.isInteger(n)||n<1||n>840){$('gaps').textContent='请核对日期和时长';return}
+ $('gaps').innerHTML=Array.from({length:7},(_,i)=>{
+ const date=plusDay(start,i)
+ return '<div class="item"><b>'+date+' 周'+dow(date)+'</b><div class="quick">'+(slots(date,n,moving?r.id:null).map(([a,b])=>'<button type="button" data-gap="'+date+' '+a+'">'+a+'–'+b+'</button>').join('')||'无足够空档')+'</div></div>'
+ }).join('')
+ for(const b of $('gaps').querySelectorAll('[data-gap]'))b.onclick=()=>{
+ const [date,start]=b.dataset.gap.split(' '),data={...r?.data,date,start,end:hh(mins(start)+n),status:'已安排'}
+ if(moving)edit({...r,data})
+ else edit(null,null,'课时',{...data,parent:r?.parent||student,title:r?'补课 · '+r.title:''})
+ }
+ }
+ $('sinceDay').onchange=$('spanMin').oninput=refresh;refresh()
+}
+function balance(id){
+ const mine=k=>active(k).filter(x=>x.parent===id)
+ const paid=mine('收款').filter(x=>+x.data.hours>0)
+ const used=mine('课时').filter(x=>x.data.status==='已完成').reduce((n,x)=>n+mins(x.data.end)-mins(x.data.start),0)
+ return {used,left:paid.length?paid.reduce((n,x)=>n+Math.round(x.data.hours*60)*(x.data.method==='退款'?-1:1),0)-used:null}
+}
+function balances(){
+ return '<section class="panel balance"><h2>剩余课时 · 累计</h2><p>收款时填写购入小时，退款时填写退回小时。按全部已完成课程的实际分钟扣减，余额 ≤ 2 小时提醒。请补齐历史购退记录。</p>'+active('学生').filter(x=>!student||student===x.id).map(x=>{
+ const {left,used}=balance(x.id)
+ return '<div class="item line"><b class="grow">'+esc(x.title)+'</b>已用 '+used+' 分钟 <span class="'+(left!==null&&left<=120?'warn':'accent')+'">'+(left===null?'未登记购课':'余 '+Number((left/60).toFixed(2))+' 小时')+'</span>'+btn('receive','登记',x.id)+'</div>'
+ }).join('')+'</section>'
+}
+function profile(p,lesson){
+ const mine=rows.filter(x=>!x.archived&&x.parent===p.id&&x.kind!=='收款').sort((a,b)=>String(b.data.date).localeCompare(String(a.data.date)))
+ const recent=mine.filter(x=>x.data.date<=today()||x.kind==='作业')
+ modal(p.title+' · '+(lesson?'课堂':'成长档案'),'<p>'+esc(p.data.note)+'</p>'+(lesson?'<h3>'+esc(lesson.data.date+' '+lesson.data.start+' '+lesson.title)+'</h3><pre>'+esc(lesson.data.note)+'</pre><div class="quick">'+btn('feedback','写反馈',lesson.id)+btn('assign','留作业',lesson.id)+(lesson.data.status==='已安排'?btn('finishLesson','完成课时',lesson.id):'')+'</div>':'')+
+ '<div class="quick">'+btn('review','错题复习',p.id)+btn('report','月度反馈',p.id)+btn('lesson','安排新课',p.id)+'</div>'+
+ ['作业','反馈','成绩','错题','课时'].map(k=>'<details class="topic" open><summary>'+k+' · 最近 5 条</summary>'+ (recent.filter(x=>x.kind===k).slice(0,5).map(x=>'<div class="item">'+esc(x.data.date+' '+x.title)+'<pre>'+esc(desc(x))+'</pre>'+btn('edit','详情',x.id)+'</div>').join('')||'暂无记录')+'</details>').join(''))
+}
+function dictate(){
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
+ if(!Speech){$('err').textContent='此浏览器不支持语音识别，可在输入框按 Win + H 听写。';return}
+ if(!confirm('浏览器可能将音频发送到语音服务，请勿口述身份信息。开始听写到主要内容？'))return
+ const rec=new Speech(),form=$('edit'),button=form.querySelector('[data-act=voice]')
+ rec.lang='zh-CN';button.disabled=true;button.textContent='正在听写…'
+ rec.onresult=e=>{if($('edit')===form&&$('dlg').open)form.elements.note.value+='\n'+e.results[0][0].transcript}
+ rec.onerror=()=>{$('err').textContent='听写失败，请检查麦克风权限，或使用 Win + H。'}
+ rec.onend=()=>{button.disabled=false;button.textContent='语音录入'}
+ $('dlg').addEventListener('close',()=>rec.abort(),{once:true});rec.start()
+}
+async function versions(r){
+ const history=await api('history?id='+r.id)
+ modal('历史 · '+r.title,'<p>恢复所选版本的字段，保留当前归档状态和原卷附件。保存后需重新授权微信分享。</p>'+history.map((x,i)=>'<details class="topic"><summary>'+esc(syncTime(x.saved)+' · v'+x.rev+' '+x.title)+'</summary><pre>'+esc((x.parent?nameOf(x)+'\n':'')+desc({...r,...x}))+'</pre><button type="button" data-version="'+i+'">恢复此内容</button></details>').join(''))
+ for(const b of $('dlg').querySelectorAll('[data-version]'))b.onclick=()=>run(async()=>{
+ const {title,data,parent}=history[+b.dataset.version]
+ if(!confirm('确认恢复 '+title+'？当前内容也会保留为历史版本。'))return
+ b.disabled=true
+ try{await api('save',{...r,title,data,parent});$('dlg').close();await load()}finally{b.disabled=false}
+ })
+}
+
+function bulk(){
+ modal('批量上传原卷','<label>年级<input name="grade"></label><label>最多 20 份，每份不超过 32 MB<input type="file" id="many" multiple required accept=".doc,.docx,.pdf,.jpg,.jpeg,.png"></label><pre id="outcome"></pre>','确认上传',async f=>{
+ const files=Array.from($('many').files),out=$('outcome')
+ if(files.length>20)throw Error('请分批选择，每批最多 20 份')
+ out.textContent=''
+ const dialog=$('dlg'),cancel=dialog.querySelector('[data-act=cancel]')
+ cancel.disabled=true;dialog.oncancel=e=>e.preventDefault()
+ try{
+ for(const file of files){
+ try{
+ if(!file.size||file.size>33554432||!/\.(docx?|pdf|jpe?g|png)$/i.test(file.name))throw Error('文件大小或类型不支持')
+ await largeFile(file,file.name.replace(/\.[^.]+$/,'').slice(0,180),{file:file.name,grade:f.get('grade'),version:'学生版'})
+ out.textContent+='✓ '+file.name+'\n'
+ }catch(e){out.textContent+=file.name+' · '+e.message+'\n'}
+ }
+ $('err').textContent='上传结束，请核对结果。';await load()
+ }finally{cancel.disabled=false;dialog.oncancel=null}
+ })
+}
+function topics(){
+ const tree=new Map(),groups=[]
+ for(const q of active('题库')){
+ const a=[q.data.grade,q.data.volume].filter(Boolean).join(' ')||'未标册次',b=q.data.unit||'未标单元',c=q.data.topic||'未标考点'
+ if(!tree.has(a))tree.set(a,new Map())
+ const units=tree.get(a)
+ if(!units.has(b))units.set(b,new Map())
+ const points=units.get(b)
+ if(!points.has(c))points.set(c,[])
+ points.get(c).push(q.id)
+ }
+ const branch=(k,body)=>'<details class="topic"><summary>'+esc(k)+'</summary>'+body+'</details>'
+ modal('道法知识树','<p>按题库中的年级、册次、单元和知识点整理。点击考点查看题目。</p>'+([...tree].map(([a,u])=>branch(a,[...u].map(([b,p])=>branch(b,[...p].map(([c,ids])=>'<button type="button" data-topic="'+(groups.push(ids)-1)+'">'+esc(c)+' · '+ids.length+'</button>').join(''))).join(''))).join('')||'还没有题目。建议录入册次、单元和知识点，如「九上 / 第一单元 / 共同富裕」。')+btn('import','导入题目'))
+ for(const b of $('dlg').querySelectorAll('[data-topic]'))b.onclick=()=>pick(groups[+b.dataset.topic])
+}
+function pick(ids){
+ modal('选题预览 · '+ids.length+' 题',ids.map((id,i)=>'<label class="item"><input type="checkbox" name="q" value="'+id+'" '+(i<10?'checked':'')+'>'+esc(byId(id).title)+' <small>'+esc(byId(id).data.topic)+'</small></label>').join(''),'加入选题并检查',f=>{
+ const set=new Set([...selection,...f.getAll('q').map(Number)])
+ if(!set.size||set.size>150)throw Error('合计请选择 1 至 150 道题')
+ selection=set;changePage('题库');basket()
+ })
+}
+function analyze(id,date=today()){
+ const errors=active('错题').filter(x=>(!id||x.parent===id)&&x.data.status!=='已掌握')
+ const weights=new Map(),exact=new Set(),due=[]
+ for(const x of errors){
+ const d=x.data,t=d.topic||byId(d.question)?.data.topic||'未标考点'
+ const ready=!d.date||plusDay(d.date,d.status==='已订正'?7:1)<=date
+ if(ready)due.push(x)
+ if(d.question)exact.add(+d.question)
+ weights.set(t,(weights.get(t)||0)+(ready?2:1))
+ }
+ const rank=q=>(exact.has(q.id)?10000:0)+(weights.get(q.data.topic)||0)
+ const ids=active('题库').filter(q=>rank(q)>0).sort((a,b)=>rank(b)-rank(a)).slice(0,150).map(q=>q.id)
+ return {due,weights,ids}
+}
+function review(id){
+ const {due,weights,ids}=analyze(id)
+ modal('错题复习与组卷','<select id="reviewWho">'+opts([[0,'全部学生'],...active('学生').map(x=>[x.id,x.title])],id)+'</select><p>从错题日期起，待订正 1 天、已订正 7 天后提醒。已掌握不参与。到期权重加倍，原题优先，再选同考点题。</p><h3>考点权重</h3>'+([...weights].sort((a,b)=>b[1]-a[1]).map(([k,n])=>'<span class="tag">'+esc(k)+' · '+n+'</span>').join('')||'暂无未掌握错题')+'<p>'+(ids.length?btn('suggest','预览推荐题 · '+ids.length):'暂无匹配题目，可补充题库知识点。')+'</p><h3>到期复习 · '+due.length+'</h3>'+due.map(x=>'<div class="item">'+esc(nameOf(x)+' · '+x.title)+btn('edit','订正',x.id)+btn('masterReview','已掌握',x.id)+'</div>').join(''))
+ $('reviewWho').onchange=e=>review(+e.target.value)
+ const b=$('dlg').querySelector('[data-act=suggest]')
+ if(b)b.onclick=()=>pick(ids)
+}
+function assistantPage(){
+ return '<section class="hero"><div class="accent">知师研室 · 3.0</div><h1>教学助手</h1><p>查课表、查课时、写反馈、留作业或推荐练习。指令先在本机匹配，只有你确认发送的草稿才会交给 AI。</p>'+picker()+'<textarea id="command" rows="4" maxlength="3000" placeholder="例如 明天有什么课、给学生留作业 复习第一单元、帮我设计法治主题导入"></textarea><div class="quick">'+btn('command','预览指令','','primary')+['今天有什么课','查看剩余课时','错题组卷','写反馈','备课'].map(x=>btn('example',x,x)).join('')+'</div></section><div id="reply" aria-live="polite"></div>'
+}
+function command(input){
+ const text=input.trim()
+ if(!text)throw Error('请先输入教学指令')
+ if(/删除|撤销|转账|扣款|收钱|群发|发布|取消课程/.test(text))throw Error('此操作请在对应页面核对后手动执行')
+ const matches=active('学生').filter(x=>text.includes(x.title))
+ if(matches.length>1||student&&matches.length&&student!==matches[0].id)throw Error('可能涉及多名学生，请明确选择一位并移除其他姓名')
+ const id=student||matches[0]?.id||0
+ const date=text.match(/\d{4}-\d\d-\d\d/)?.[0]||plusDay(today(),text.includes('明天')?1:text.includes('后天')?2:0)
+ if(!Number.isFinite(Date.parse(date))||plusDay(date,0)!==date)throw Error('日期无效')
+ const show=s=>$('reply').innerHTML='<section class="panel">'+s+'</section>'
+ if(/调课|补课/.test(text)){student=id;kind='课表';day=date;render();note('请在对应课程上选择调课或补课');return}
+ if(/排课|安排课时/.test(text)){
+ const times=text.match(/(?:[01]?\d|2[0-3]):[0-5]\d/g)||[]
+ return edit(null,null,'课时',{parent:id,date,title:'道法课',start:times[0]?.padStart(5,'0'),end:times[1]?.padStart(5,'0')})
+ }
+ if(/空档|空闲/.test(text)){day=date;return findTime()}
+ if(/课表|什么课|几节课/.test(text))return show('<h2>'+esc(date)+'</h2>'+(lessons(date).filter(x=>(!id||x.parent===id)&&x.data.status!=='已取消').map(x=>item(x)).join('')||'暂无安排'))
+ if(/余额|剩余课时/.test(text)){student=id;$('student').value=String(id);return show(balances())}
+ if(/组卷|错题/.test(text))return review(id)
+ if(/档案|学情/.test(text)&&id)return profile(byId(id))
+ const k=/反馈/.test(text)?'反馈':/作业/.test(text)?'作业':'备课'
+ const note=text.replace(/^.*?(反馈|作业|备课)[：:\s]*/,'')
+ edit(null,null,k,{parent:id,date,title:k==='反馈'?'课堂反馈':k==='作业'?'课后作业':'道法备课',note})
+ if($('edit')?.elements.note&&$('edit').elements.date){
+ if(k==='反馈')polish()
+ else aiPanel('coach',matches.reduce((s,x)=>s.replaceAll(x.title,'该学生'),text),(s,f)=>f.elements.note.value=s)
+ }
+}
+const v3={
+ history:versions,move:findTime,slots:()=>findTime(),room:r=>profile(byId(r.parent),r),profile:r=>profile(r),voice:dictate,
+ finishLesson:async r=>{await more('done',r.id,r);$('dlg').close()},
+ masterReview:async r=>{const id=+$('reviewWho').value;await more('master',r.id,r);review(id)},
+ bulk,topics,review:r=>review(r?.id||student),command:()=>command($('command').value),
+ example:(_,id)=>{$('command').value=id;command(id)}
 }
 
 run(init)
