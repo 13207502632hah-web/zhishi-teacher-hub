@@ -14,3 +14,8 @@ CREATE TABLE IF NOT EXISTS mini_posts(id INTEGER PRIMARY KEY AUTOINCREMENT,uid T
 CREATE TABLE IF NOT EXISTS mini_shared(record INTEGER PRIMARY KEY,rev INTEGER NOT NULL);
 
 CREATE TABLE IF NOT EXISTS excel_device (id INTEGER PRIMARY KEY CHECK(id=1), credential TEXT NOT NULL, last_seen INTEGER NOT NULL DEFAULT 0, payload_hash TEXT NOT NULL DEFAULT '', report TEXT NOT NULL DEFAULT '{}', enabled INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS record_history(record INTEGER,rev INTEGER,title TEXT,parent INTEGER,data TEXT,archived INTEGER,saved INTEGER,PRIMARY KEY(record,rev));
+CREATE TRIGGER IF NOT EXISTS remember_record BEFORE UPDATE ON records BEGIN
+ INSERT OR IGNORE INTO record_history VALUES(OLD.id,OLD.rev,OLD.title,OLD.parent,OLD.data,OLD.archived,unixepoch());
+ DELETE FROM record_history WHERE record=OLD.id AND rev<=OLD.rev-10;
+END;
