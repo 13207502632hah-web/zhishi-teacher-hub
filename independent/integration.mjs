@@ -26,9 +26,10 @@ db.exec(fs.readFileSync('schema.sql','utf8'))
 const code=crypto.randomUUID(), password=crypto.randomUUID(), origin='https://local.test'
 db.prepare('INSERT INTO auth(id,setup,until) VALUES (1,?,?)').run(Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code))).toString('hex'),Date.now())
 const DB={prepare(sql){return {bind(...values){const stmt=db.prepare(sql);return {first:()=>stmt.get(...values),run:()=>({meta:stmt.run(...values)}),all:()=>({results:stmt.all(...values)})}}}},batch:items=>items.map(i=>i.run())}
+let wxReady=false
 let cookie=''
 async function req(path,o={}){
- const result=await app.fetch(new Request(new URL(path,origin),{...o,headers:{...o.headers,Origin:origin,Cookie:cookie}}),{DB,AI:{run:async()=>({choices:[{message:{content:'建议测试'}}]})}})
+ const result=await app.fetch(new Request(new URL(path,origin),{...o,headers:{...o.headers,Origin:origin,Cookie:cookie}}),{DB,WECHAT_APP_SECRET:wxReady?'mock':undefined,AI:{run:async()=>({choices:[{message:{content:'建议测试'}}]})}})
  if(result.headers.has('set-cookie'))cookie=result.headers.get('set-cookie').split(';')[0]
  return result
 }
@@ -136,6 +137,7 @@ await save('/save',{kind:'题库',title:'新试题',data:{points:'2'}})
 await save('/archive',{id:1,archived:1,rev:1},403)
 assert.equal((await req('/file?id=1')).status,403)
 assert.equal((await req('/mini-admin')).status,403)
+assert.equal((await req('/history?id=1')).status,403)
 cookie=owner
 await save('/helpers',{login:'test01',disable:true})
 cookie=guest
@@ -153,6 +155,8 @@ db.prepare("insert into mini_members(uid,student,enabled) values('one',1,1)").ru
 db.prepare("insert into mini_sessions values(?,'one',?)").run(hash,Date.now())
 const mini=async(path)=>req('/api/v2/mini/'+path,{headers:{Authorization:'Bearer '+wxToken}})
 assert.equal((await (await mini('assignments')).json()).assignments.length,0)
+await save('/mini-admin',{record:6,rev:byId(6).rev,publish:true},400)
+wxReady=true
 await save('/mini-admin',{record:6,rev:byId(6).rev,publish:true})
 assert.equal((await (await mini('assignments')).json()).assignments.length,1)
 assert.equal((await mini('portal?studentId=999')).status,403)
@@ -178,6 +182,7 @@ await feed([],400)
 db.prepare("UPDATE records SET rev=rev+1 WHERE fingerprint LIKE 'excel:%-E:%'").run()
 assert.equal((await feed([keep])).conflicts,1)
 await load();changePage('课表');assert.match(d.querySelector('main').textContent,/Excel 自动同步/)
+assert.ok(db.prepare("SELECT count(*) n FROM record_history").get().n>0)
 await save('/password',{current:password,next:crypto.randomUUID()})
 assert.equal((await req('/list')).status,401)
 console.log('PASS UI and API integration')
